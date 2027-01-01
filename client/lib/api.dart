@@ -13,13 +13,17 @@ class Reminder {
   final int time;
   final int? nextTime, endTime, maxOccurrences, interval;
 
+  /// Null for reminders from before the server kept this.
+  final int? created;
+
   Reminder.fromJson(Map<String, dynamic> j, this.message)
     : id = j['id'],
       time = j['time'],
       nextTime = j['next_time'],
       endTime = j['end_time'],
       maxOccurrences = j['max_occurrences'],
-      interval = j['interval'];
+      interval = j['interval'],
+      created = j['created'];
 }
 
 /// A reminder that went off.

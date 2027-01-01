@@ -28,6 +28,8 @@ external JSPromise<JSBoolean> _hasKey();
 external JSPromise<JSString> _seal(String text);
 @JS('reminders.open')
 external JSPromise<JSString> _open(String list);
+@JS('reminders.hideText')
+external JSPromise<JSAny?> _hideText(bool on);
 @JS('reminders.subscribe')
 external JSPromise<JSString> _subscribe(String key, bool ask);
 
@@ -59,6 +61,10 @@ Future<List<String?>> open(List<String> sealed) async =>
 
 /// Browsers only show notifications that were pushed.
 Future<void> notify(int id, String title, String body) async {}
+
+Future<void> setHideText(bool on) => _hideText(on).toDart;
+String describeError(Object e) => '$e';
+Future<void> openNotificationSettings() async {}
 
 Future<({String? token, String? problem, bool canAsk})> setUpPush(
   Map<String, dynamic> config, {

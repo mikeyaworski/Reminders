@@ -59,19 +59,39 @@ Future<List<String?>> open(List<String> sealed) async =>
 Future<void> notify(int id, String title, String body) =>
     _channel.invokeMethod('notify', {'id': id, 'title': title, 'body': body});
 
+/// Whether notifications leave out the text while the screen is locked.
+Future<void> setHideText(bool on) => _channel.invokeMethod('hideText', on);
+
+String describeError(Object e) =>
+    e is PlatformException ? e.message ?? e.code : '$e';
+
+/// Opens the system's settings for this app's notifications.
+Future<void> openNotificationSettings() =>
+    _channel.invokeMethod('notificationSettings');
+
 /// Registers for push notifications where the system has them. Returns what to
-/// send to the server, or why there are none. [ask] is only for browsers.
+/// send to the server, or why there are none. [ask] is only for browsers; in
+/// apps, `canAsk` means that the system's settings can help.
 Future<({String? token, String? problem, bool canAsk})> setUpPush(
   Map<String, dynamic> config, {
   required bool ask,
 }) async {
   const none = (token: null, problem: null, canAsk: false);
-  final allowed = await _channel.invokeMethod<bool>('askPermission') ?? false;
+  final bool allowed;
+  try {
+    allowed = await _channel.invokeMethod<bool>('askPermission') ?? false;
+  } on PlatformException catch (e) {
+    return (
+      token: null,
+      problem: 'The system refuses notifications: ${describeError(e)}',
+      canAsk: true,
+    );
+  }
   if (!allowed) {
     return (
       token: null,
       problem: 'Notifications are off for Reminders in the system settings.',
-      canAsk: false,
+      canAsk: true,
     );
   }
   if (!_android) return none;

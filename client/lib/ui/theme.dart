@@ -23,11 +23,25 @@ abstract final class Grays {
   static const text = Color(0xFFF4F4F5);
 }
 
+/// A hand over everything that can be clicked. By default, only browsers get one.
+const clickable = WidgetStateMouseCursor.clickable;
+
 ThemeData buildTheme(Accent accent) {
   final rounded = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(10),
   );
+  const button = ButtonStyle(mouseCursor: clickable);
   return ThemeData(
+    textButtonTheme: const TextButtonThemeData(style: button),
+    filledButtonTheme: const FilledButtonThemeData(style: button),
+    outlinedButtonTheme: const OutlinedButtonThemeData(style: button),
+    iconButtonTheme: const IconButtonThemeData(style: button),
+    floatingActionButtonTheme: const FloatingActionButtonThemeData(
+      mouseCursor: clickable,
+    ),
+    tabBarTheme: const TabBarThemeData(mouseCursor: clickable),
+    popupMenuTheme: const PopupMenuThemeData(mouseCursor: clickable),
+    checkboxTheme: const CheckboxThemeData(mouseCursor: clickable),
     splashFactory: NoSplash.splashFactory,
     scaffoldBackgroundColor: Grays.window,
     colorScheme: ColorScheme.dark(
@@ -70,6 +84,7 @@ ThemeData buildTheme(Accent accent) {
     ),
     // Would turn into the accent color while hovered, and so disappear.
     switchTheme: SwitchThemeData(
+      mouseCursor: clickable,
       thumbColor: WidgetStateProperty.resolveWith(
         (states) =>
             states.contains(WidgetState.selected) &&
@@ -78,6 +93,6 @@ ThemeData buildTheme(Accent accent) {
             : null,
       ),
     ),
-    listTileTheme: ListTileThemeData(shape: rounded),
+    listTileTheme: ListTileThemeData(shape: rounded, mouseCursor: clickable),
   );
 }

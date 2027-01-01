@@ -1,3 +1,5 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,8 +8,143 @@ import 'package:reminders/app_model.dart';
 import 'package:reminders/ui/home.dart';
 import 'package:reminders/ui/message.dart';
 import 'package:reminders/ui/theme.dart';
+import 'package:reminders/ui/upcoming.dart';
+
+AppModel fakeApp() => AppModel()
+  ..online = true
+  ..fetched = true
+  ..reminders = [
+    for (final (i, text) in ['Water the plants', 'Call the bank'].indexed)
+      Reminder.fromJson({
+        'id': '$i',
+        'time': 4000000000,
+        'next_time': 4000000001,
+        'interval': i == 0 ? null : 86400,
+        'end_time': i == 0 ? null : 4100000000,
+      }, text),
+  ]
+  ..history = [
+    for (final (i, text) in ['Milk', 'Eggs', 'Milk again'].indexed)
+      Fired.fromJson({'id': 3 - i, 'time': 1700000000}, text),
+  ];
+
+Future<void> show(WidgetTester tester, AppModel app) => tester.pumpWidget(
+  MaterialApp(
+    theme: buildTheme(Accent.blue),
+    home: ListenableBuilder(
+      listenable: app,
+      builder: (_, _) => Home(app: app),
+    ),
+  ),
+);
 
 void main() {
+  testWidgets('searches, and deletes only what is selected', (tester) async {
+    await show(tester, fakeApp());
+    expect(find.text('Repeats'), findsOne);
+    expect(
+      find.textContaining(RegExp(r'^in \d+y \d+d \d+h')),
+      findsNWidgets(2),
+    );
+    await tester.enterText(find.byType(TextField), 'bank');
+    await tester.pump();
+    expect(find.byType(ReminderCard), findsOne);
+    await tester.enterText(find.byType(TextField), 'nope');
+    await tester.pump();
+    expect(find.text('Nothing found'), findsOne);
+
+    await tester.enterText(find.byType(TextField), '');
+    await tester.tap(find.text('Past'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete all'), findsOne);
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pump();
+    expect(find.text('3 selected'), findsOne);
+    await tester.enterText(find.byType(TextField), 'milk');
+    await tester.pump();
+    expect(find.text('2 selected'), findsOne);
+    await tester.tap(find.text('Delete selected'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete 2 past reminders?'), findsOne);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Delete').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete this past reminder?'), findsOne);
+  });
+
+  testWidgets('shows that it is loading, or why not', (tester) async {
+    final app = AppModel();
+    await show(tester, app);
+    expect(find.byType(LoadingCards), findsOne);
+    app.unreachable = true;
+    await show(tester, app..setSort(Sort.created));
+    await tester.pump();
+    expect(find.textContaining("Can't reach the server"), findsOne);
+  });
+
+  testWidgets('has a hand over all buttons', (tester) async {
+    Future<void> check() async {
+      await tester.pumpAndSettle();
+      final buttons = find.byWidgetPredicate(
+        (w) =>
+            w is ButtonStyleButton && w.enabled ||
+            w is IconButton ||
+            w is FloatingActionButton ||
+            w is Checkbox ||
+            w is Switch ||
+            w is Tab ||
+            w is ActionChip ||
+            w is SwitchListTile ||
+            w is PopupMenuItem && w.enabled ||
+            w is DropdownButton,
+      );
+      expect(buttons, findsWidgets);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      for (final e in buttons.hitTestable().evaluate()) {
+        await mouse.moveTo(tester.getCenter(find.byWidget(e.widget)));
+        await tester.pump();
+        expect(
+          RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
+          SystemMouseCursors.click,
+          reason: '${e.widget}',
+        );
+      }
+      await mouse.removePointer();
+    }
+
+    await show(tester, fakeApp());
+    await check();
+    await tester.tap(find.byTooltip('Account'));
+    await check();
+    await tester.tap(find.text('Settings'));
+    await check();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New reminder'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch));
+    await check();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Past'));
+    await check();
+  }, variant: TargetPlatformVariant.desktop());
+
+  testWidgets('gives the text all of the width on phones', (tester) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await show(tester, fakeApp());
+    final card = tester.getRect(find.byType(ReminderCard).first);
+    expect(card.width, greaterThan(330));
+    expect(card.height, lessThan(140));
+    final buttons = tester.getRect(find.byTooltip('Edit').first);
+    final text = tester.getRect(find.byType(MessageText).first);
+    expect(buttons.top, greaterThan(text.bottom));
+  });
+
   testWidgets('links open, and only the pencil edits', (tester) async {
     final opened = <Object?>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -19,6 +156,7 @@ void main() {
     );
     final app = AppModel()
       ..online = true
+      ..fetched = true
       ..reminders = [
         Reminder.fromJson({
           'id': '1',

@@ -58,7 +58,8 @@ You need both:
 | `no matching manifest` or `exec format error` | The Raspberry Pi OS is a 32-bit one. Install the 64-bit one. |
 | `permission denied` for Docker | Log out and in again after the `usermod` command. |
 | No notifications on Android | Look for a bar at the top of the app. Then allow notifications, and set the app's battery use to unrestricted. |
-| No notifications on Windows or Mac | The app has to run in the tray or menu bar. Check Do Not Disturb. |
+| No notifications on Windows or Mac | The app has to run in the tray or menu bar. Choose **Account icon > Settings > Send a test notification**, which says what is wrong. Check Do Not Disturb. |
+| The Mac app says that the system refuses notifications | Allow them for Reminders in System Settings > Notifications. Apple's own app has the same name. Until then, the window comes up when a reminder is due. |
 | A notification says "Open the app to read it." | That device has lost its key. Log in again. |
 | "GitHub answered with 404" when checking for updates | There is no release yet, or the repository is private. |
 | Every reminder arrives twice | Two servers use the same database. Stop one. |

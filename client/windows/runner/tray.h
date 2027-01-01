@@ -7,6 +7,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 // The icon next to the clock, which keeps the app running without a window,
 // and the notifications, which Windows shows on behalf of that icon.
@@ -18,7 +19,11 @@ class Tray {
   // Shows the icon with this resource ID from now on.
   void SetIcon(int id);
 
-  bool Notify(const std::wstring& title, const std::wstring& body);
+  // A later one with the same |id| takes the place of the first.
+  bool Notify(int id, const std::wstring& title, const std::wstring& body);
+
+  // Whether notifications leave out the body while the screen is locked.
+  void SetHideText(bool on) { hide_text_ = on; }
 
   enum class Action { kNone, kOpen, kQuit };
   // Returns what the user wants if the message was meant for the tray.
@@ -26,11 +31,21 @@ class Tray {
 
  private:
   void Add();
+  bool Show(int id, const std::wstring& title, const std::wstring& body,
+            bool silent);
   Action ShowMenu(int x, int y);
 
   HWND window_;
   HICON icon_ = nullptr;
   UINT taskbar_created_;
+
+  struct Notification {
+    int id;
+    std::wstring title, body;
+  };
+  // Came while the screen was locked, and are shown in full afterwards.
+  std::vector<Notification> hidden_;
+  bool hide_text_ = false, locked_ = false;
 };
 
 // Keeps text in the user's profile, encrypted so that only they can read it.

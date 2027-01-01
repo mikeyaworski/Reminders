@@ -50,7 +50,7 @@ api.post('/password', async (req, res) => {
 });
 api.get('/events', streamEvents);
 
-type Fields = Omit<Reminder, 'id' | 'owner_id'>;
+type Fields = Omit<Reminder, 'id' | 'owner_id' | 'created'>;
 
 /** Returns what is wrong with the reminder, or its fields. */
 function parseReminder(body: any): string | Fields {
@@ -71,8 +71,8 @@ function parseReminder(body: any): string | Fields {
   return { time, end_time, max_occurrences, interval, message };
 }
 
-const toResponse = ({ owner_id, ...reminder }: Reminder) =>
-  ({ ...reminder, next_time: getNextInvocation(reminder.id) });
+const toResponse = ({ owner_id, created, ...reminder }: Reminder) =>
+  ({ ...reminder, created: created ?? null, next_time: getNextInvocation(reminder.id) });
 
 api.get('/reminders', async (_req, res) => {
   const { rows } = await pool.query(
@@ -86,12 +86,23 @@ async function save(req: Request<{ id?: string }>, res: Response) {
     res.status(400).json({ error: fields });
     return;
   }
-  const values = [res.locals.session.user_id, seal(fields)];
-  const { rows: [row] } = req.params.id
-    ? await pool.query(
-      'UPDATE reminders_app.reminders SET data = $2 WHERE owner_id = $1 AND id = $3 RETURNING *',
-      [...values, req.params.id])
-    : await pool.query('INSERT INTO reminders_app.reminders (owner_id, data) VALUES ($1, $2) RETURNING *', values);
+  const ownerId = res.locals.session.user_id;
+  let row;
+  if (req.params.id) {
+    const { rows: [old] } = await pool.query(
+      'SELECT * FROM reminders_app.reminders WHERE owner_id = $1 AND id = $2', [ownerId, req.params.id]);
+    if (old) {
+      // Changing a reminder doesn't change when it was made.
+      const { created } = readReminder(old);
+      ({ rows: [row] } = await pool.query(
+        'UPDATE reminders_app.reminders SET data = $2 WHERE owner_id = $1 AND id = $3 RETURNING *',
+        [ownerId, seal({ ...fields, created }), req.params.id]));
+    }
+  } else {
+    ({ rows: [row] } = await pool.query(
+      'INSERT INTO reminders_app.reminders (owner_id, data) VALUES ($1, $2) RETURNING *',
+      [ownerId, seal({ ...fields, created: Math.floor(Date.now() / 1000) })]));
+  }
   if (!row) {
     res.status(404).json({ error: 'That reminder no longer exists.' });
     return;
@@ -124,6 +135,28 @@ api.get('/notifications', async (_req, res) => {
     `SELECT id, data FROM reminders_app.notifications
      WHERE owner_id = $1 ORDER BY id DESC LIMIT 100`, [res.locals.session.user_id]);
   res.json(rows.map(readNotification));
+});
+
+// Either ?ids=1,2,3, or ?through=3 for that one and everything before it. Newer
+// ones, which the user may not have seen yet, always stay.
+api.delete('/notifications', async (req, res) => {
+  const { ids, through } = req.query;
+  const isId = (text: string) => /^\d{1,15}$/.test(text);
+  let result;
+  if (typeof ids === 'string' && ids.split(',').every(isId)) {
+    result = await pool.query(
+      'DELETE FROM reminders_app.notifications WHERE owner_id = $1 AND id = ANY($2::bigint[])',
+      [res.locals.session.user_id, ids.split(',')]);
+  } else if (typeof through === 'string' && isId(through)) {
+    result = await pool.query(
+      'DELETE FROM reminders_app.notifications WHERE owner_id = $1 AND id <= $2',
+      [res.locals.session.user_id, through]);
+  } else {
+    res.status(400).json({ error: 'Say which ones to delete.' });
+    return;
+  }
+  if (result.rowCount) emit(res.locals.session.user_id, 'changed');
+  res.json({});
 });
 
 api.get('/push', (_req, res) => void res.json(pushConfig));

@@ -50,6 +50,17 @@ right away, under **Account icon > Settings**. The website always is the newest 
 
 This only works while the repository is public, as the apps can't log in to GitHub.
 
+## Hide text on the lock screen
+
+Under **Account icon > Settings**, for each device on its own. While the screen is
+locked, notifications then only say that there is a reminder.
+
+- **Android** may pause the app in the background, and then can't hide a notification
+  that came before the screen was locked. To be sure, also hide sensitive content in
+  Android's own settings for the lock screen.
+- **Browsers, iPad and iPhone** can't tell when the screen is locked, so their
+  notifications never show the text.
+
 ## Color
 
 **Account icon > Settings** has four accent colors, for each device on its own. They

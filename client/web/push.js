@@ -6,7 +6,9 @@ addEventListener('activate', event => event.waitUntil(clients.claim()));
 
 addEventListener('push', event => {
   const { id, message, time } = event.data.json();
-  const text = box.open([message]).then(([text]) => text, () => null);
+  // Browsers don't say whether the screen is locked, so this always hides it.
+  const text = box.getHideText().then(
+    async hide => hide ? 'Open the app to read it.' : (await box.open([message]))[0]).catch(() => null);
   event.waitUntil(text.then(text => registration.showNotification('Reminder', {
     body: text ?? 'Open the app to read it.',
     tag: `reminder-${id}`,

@@ -10,11 +10,24 @@ import 'native.dart' as native;
 import 'ui/theme.dart';
 import 'updater.dart';
 
+/// The order of upcoming reminders.
+enum Sort {
+  nextRun('Next run'),
+  created('Date created');
+
+  final String label;
+  const Sort(this.label);
+}
+
 /// Everything the screens show, kept up to date by the server's events.
 class AppModel extends ChangeNotifier with WidgetsBindingObserver {
   List<Reminder> reminders = [];
   List<Fired> history = [];
   bool signedIn = false, loaded = false, online = false;
+
+  /// Whether the lists were received since logging in, and if not, whether
+  /// trying failed.
+  bool fetched = false, unreachable = false;
 
   /// The address and user that were last used.
   String server = '', username = '';
@@ -26,6 +39,10 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
   /// Null on the web, which is always the newest version, and while developing.
   final Updater? updater = native.createUpdater();
   bool checkUpdates = true;
+
+  /// Keeps what reminders say off the lock screen.
+  bool hideText = false;
+  Sort sort = Sort.nextRun;
 
   final accent = ValueNotifier(Accent.blue);
 
@@ -63,6 +80,11 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     accent.value = Accent.values.asNameMap()[store['accent']] ?? accent.value;
     native.showIcon(accent.value.name);
     checkUpdates = store['checkUpdates'] ?? true;
+    sort = Sort.values.asNameMap()[store['sort']] ?? sort;
+    hideText = store['hideText'] ?? false;
+    native.setHideText(hideText).catchError((Object e) {
+      debugPrint('The lock screen setting was not applied: $e');
+    });
     updater?.setAutomatic(checkUpdates);
     // Browsers can't see their cookie, so they remember that there is one.
     if (_token != null || store['signedIn'] == true) {
@@ -86,6 +108,8 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
         'signedIn': signedIn,
         'lastId': _lastId,
         'checkUpdates': checkUpdates,
+        'hideText': hideText,
+        'sort': sort.name,
         'accent': accent.value.name,
       }),
     ),
@@ -95,6 +119,42 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     accent.value = color;
     native.showIcon(color.name);
     _save();
+  }
+
+  void setSort(Sort by) {
+    sort = by;
+    _sortReminders();
+    _save();
+    notifyListeners();
+  }
+
+  void _sortReminders() {
+    int byNext(Reminder a, Reminder b) =>
+        (a.nextTime ?? a.time).compareTo(b.nextTime ?? b.time);
+    reminders = [...reminders]
+      ..sort((a, b) {
+        if (sort == Sort.nextRun) return byNext(a, b);
+        final newer = (b.created ?? 0).compareTo(a.created ?? 0);
+        return newer != 0 ? newer : byNext(a, b);
+      });
+  }
+
+  /// Only says that it is on once the system knows.
+  Future<void> setHideText(bool on) async {
+    await native.setHideText(on);
+    hideText = on;
+    _save();
+    notifyListeners();
+  }
+
+  /// Returns what went wrong, if anything.
+  Future<String?> testNotification() async {
+    try {
+      await native.notify(0, 'Reminder', 'Notifications work.');
+      return null;
+    } catch (e) {
+      return native.describeError(e);
+    }
   }
 
   void setCheckUpdates(bool on) {
@@ -205,7 +265,8 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     _token = _lastId = null;
     reminders = [];
     history = [];
-    signedIn = online = _pushTried = _pushOn = canAskForPush = false;
+    signedIn = online = fetched = unreachable = _pushTried = _pushOn =
+        canAskForPush = false;
     pushProblem = null;
     native.forget().ignore();
     _save();
@@ -249,6 +310,7 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
         if (run != _run) return;
         if (e is ApiException && e.status == 401) return _forget();
         debugPrint('Disconnected: $e');
+        unreachable = true;
       }
       if (run != _run) return;
       online = false;
@@ -320,9 +382,11 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
       _read(past, Fired.fromJson),
     ).wait;
     if (api != _api) return;
-    reminders = newReminders
-      ..sort((a, b) => (a.nextTime ?? 0).compareTo(b.nextTime ?? 0));
+    reminders = newReminders;
+    _sortReminders();
     history = newHistory;
+    fetched = true;
+    unreachable = false;
     notifyListeners();
   }
 
@@ -377,8 +441,32 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  /// Deletes reminders that went off.
+  Future<void> deletePast(Set<int> ids) async {
+    await _api!.call('DELETE', '/notifications?ids=${ids.join(',')}');
+    history = [...history]..removeWhere((f) => ids.contains(f.id));
+    notifyListeners();
+  }
+
+  /// Deletes all reminders that went off, up to the newest one in the list.
+  Future<void> purgePast() async {
+    if (history.isEmpty) return;
+    final through = history.map((f) => f.id).reduce(max);
+    await _api!.call('DELETE', '/notifications?through=$through');
+    history = [...history]..removeWhere((f) => f.id <= through);
+    notifyListeners();
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The user may come back from the system's settings.
+    if (!kIsWeb &&
+        !_android &&
+        signedIn &&
+        pushProblem != null &&
+        state == AppLifecycleState.resumed) {
+      unawaited(_setUpPush());
+    }
     // Android wakes the app with push notifications, and a connection in the
     // background would only use up the battery. Elsewhere it has to stay.
     if (!_android || !signedIn) return;

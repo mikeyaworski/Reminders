@@ -20,6 +20,8 @@ export type Reminder = {
   interval: number | null,
   /** Encrypted by the device */
   message: string,
+  /** Epoch time in seconds. Missing in reminders from before version 1.1. */
+  created?: number,
 };
 
 export const readReminder = ({ id, owner_id, data }: { id: string, owner_id: number, data: string }): Reminder =>

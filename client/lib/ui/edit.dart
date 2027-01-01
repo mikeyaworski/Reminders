@@ -8,13 +8,8 @@ import '../times.dart';
 import 'format.dart';
 import 'theme.dart';
 
-const _units = {
-  'minutes': 60,
-  'hours': 3600,
-  'days': 86400,
-  'weeks': 604800,
-  'seconds': 1,
-};
+/// What a reminder without a message says.
+const _noMessage = 'Timer is up!';
 
 enum _End { never, date, count }
 
@@ -34,9 +29,9 @@ class _EditDialogState extends State<EditDialog> {
     text: _old == null ? '' : typedTime(fromEpoch(_old.time)),
   );
   late bool _repeat = _old?.interval != null;
-  late final (int, String) _split = splitInterval(_old?.interval ?? 86400);
-  late final _every = TextEditingController(text: '${_split.$1}');
-  late String _unit = _split.$2;
+  late final _every = TextEditingController(
+    text: typedInterval(_old?.interval ?? 86400),
+  );
   late _End _end = _old?.endTime != null
       ? _End.date
       : _old?.maxOccurrences != null
@@ -59,14 +54,10 @@ class _EditDialogState extends State<EditDialog> {
     super.dispose();
   }
 
-  /// New reminders can have several times, separated by commas.
+  /// There can be several, separated by commas. Each gives its own reminder.
   List<DateTime?> _times() {
     final now = DateTime.now();
-    final parts = _old == null ? _time.text.split(',') : [_time.text];
-    return [
-      for (final p in parts)
-        if (p.trim().isNotEmpty) parseTime(p, now),
-    ];
+    return [for (final t in splitTimes(_time.text)) parseTime(t, now)];
   }
 
   Future<void> _save() async {
@@ -74,19 +65,21 @@ class _EditDialogState extends State<EditDialog> {
     String? error;
     final now = DateTime.now();
     final times = _times();
-    final every = int.tryParse(_every.text.trim()) ?? 0;
     final end = parseTime(_endTime.text, now);
     final count = int.tryParse(_count.text.trim()) ?? 0;
-    final interval = _repeat ? every * _units[_unit]! : null;
-    if (_message.text.trim().isEmpty) {
-      error = 'Enter a message.';
-    } else if (utf8.encode(_message.text).length > 2000) {
+    final interval = _repeat ? parseInterval(_every.text)?.inSeconds : null;
+    final message = _message.text.trim().isEmpty
+        ? _noMessage
+        : _message.text.trim();
+    if (utf8.encode(message).length > 2000) {
       // Encrypted, it has to fit into a push notification.
       error = 'The message is too long.';
     } else if (times.isEmpty || times.contains(null)) {
-      error = 'Enter a time, such as "20 min", "6:30 pm" or "tomorrow 9:00".';
+      error = 'Enter a time, such as "20 min", "6:30 pm" or "Friday at 2pm".';
     } else if (!_repeat && times.any((t) => t!.isBefore(now))) {
       error = 'That time has already passed.';
+    } else if (_repeat && interval == null) {
+      error = 'Enter how often to repeat, such as "2 days" or "1h 30m".';
     } else if (_repeat && interval! < 5) {
       error = 'Repeat at most every 5 seconds.';
     } else if (_repeat && _end == _End.date && end == null) {
@@ -101,16 +94,25 @@ class _EditDialogState extends State<EditDialog> {
       _error = null;
     });
     try {
-      for (final time in times) {
+      for (final (i, time) in times.indexed) {
         await widget.app.put({
-          'message': _message.text.trim(),
+          'message': message,
           'time': toEpoch(time!),
           'interval': interval,
           'end_time': _repeat && _end == _End.date ? toEpoch(end!) : null,
           'max_occurrences': _repeat && _end == _End.count ? count : null,
-        }, id: _old?.id);
+        }, id: i == 0 ? _old?.id : null);
       }
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        Navigator.pop(
+          context,
+          _old != null
+              ? 'Reminder updated'
+              : times.length == 1
+              ? 'Reminder created'
+              : '${times.length} reminders created',
+        );
+      }
     } on ApiException catch (e) {
       if (mounted) {
         setState(() {
@@ -156,13 +158,14 @@ class _EditDialogState extends State<EditDialog> {
     autofillHints: null,
     decoration: InputDecoration(
       labelText: label,
-      hintText: '20 min, 6:30 pm, tomorrow 9:00',
+      hintText: '20 min, 6:30 pm, Friday at 2pm',
       // Shows how the text was understood.
       helperText: times.isEmpty
           ? ' '
           : times.contains(null)
           ? 'Keep typing…'
-          : times.map((t) => formatTime(context, t!)).join(', '),
+          : times.map((t) => formatTime(context, t!)).join('\n'),
+      helperMaxLines: 10,
       suffixIcon: IconButton(
         tooltip: 'Pick a date and time',
         icon: const Icon(Icons.calendar_month_outlined),
@@ -202,6 +205,7 @@ class _EditDialogState extends State<EditDialog> {
             textInputAction: TextInputAction.next,
             decoration: const InputDecoration(
               labelText: 'Remind me to',
+              hintText: _noMessage,
               counterText: '',
             ),
           ),
@@ -211,8 +215,11 @@ class _EditDialogState extends State<EditDialog> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final t in const ['10 min', '1 hour', 'tomorrow 9:00'])
+                for (final t in const [
+                  '10 min', '1 hour', 'tomorrow 9am', //
+                ])
                   ActionChip(
+                    mouseCursor: clickable,
                     label: Text(t),
                     onPressed: () => setState(() => _time.text = t),
                   ),
@@ -225,27 +232,30 @@ class _EditDialogState extends State<EditDialog> {
             onChanged: (on) => setState(() => _repeat = on),
           ),
           if (_repeat) ...[
-            Row(
-              spacing: 12,
-              children: [
-                _number(_every, 'Every'),
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _unit,
-                    items: [
-                      for (final u in _units.keys)
-                        DropdownMenuItem(value: u, child: Text(u)),
-                    ],
-                    onChanged: (u) => setState(() => _unit = u!),
-                  ),
-                ),
-              ],
+            TextField(
+              controller: _every,
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) => _save(),
+              autofillHints: null,
+              decoration: InputDecoration(
+                labelText: 'Every',
+                hintText: '2 days, 1h 30m, week',
+                helperText: _every.text.trim().isEmpty
+                    ? ' '
+                    : switch (parseInterval(_every.text)) {
+                        null => 'Keep typing…',
+                        final every => describeInterval(every.inSeconds),
+                      },
+              ),
             ),
             Row(
               spacing: 12,
               children: [
                 Expanded(
                   child: DropdownButtonFormField<_End>(
+                    mouseCursor: clickable,
+                    dropdownMenuItemMouseCursor: clickable,
+                    isExpanded: true,
                     initialValue: _end,
                     decoration: const InputDecoration(labelText: 'Stop'),
                     items: const [

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import com.google.firebase.messaging.FirebaseMessaging
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -54,6 +55,17 @@ class ReminderActivity : FlutterActivity() {
                     "pushToken" -> getPushToken(call.arguments()!!, result)
                     "notify" -> {
                         app.notify(call.argument("id")!!, call.argument("title")!!, call.argument("body")!!)
+                        result.success(null)
+                    }
+                    "hideText" -> {
+                        app.hideText = call.arguments()!!
+                        result.success(null)
+                    }
+                    "notificationSettings" -> {
+                        startActivity(
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+                        )
                         result.success(null)
                     }
                     "openLink" -> {

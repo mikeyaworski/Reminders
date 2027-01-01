@@ -50,7 +50,10 @@ const box = (() => {
       const key = await aes(encode(await decrypt(await aes(wrapKey), wrapped)));
       await storage('readwrite', keys => keys.put(key, 'messages'));
     },
-    forget: () => storage('readwrite', keys => keys.clear()),
+    forget: () => storage('readwrite', keys => keys.delete('messages')),
+    /** Next to the key, as it is the only storage that push.js can read too. */
+    setHideText: on => storage('readwrite', keys => keys.put(on, 'hideText')),
+    getHideText: () => storage('readonly', keys => keys.get('hideText')),
     hasKey: async () => !!await getKey(),
     seal: async text => encrypt(await getKey(), utf8(text)),
     /** Gives null for what can't be decrypted. */

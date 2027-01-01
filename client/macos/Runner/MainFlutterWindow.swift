@@ -33,24 +33,34 @@ class MainFlutterWindow: NSWindow {
           UserDefaults.standard.set(call.arguments as? String, forKey: "store")
           result(nil)
         case "askPermission":
-          center.requestAuthorization(options: [.alert, .sound]) { allowed, _ in
-            DispatchQueue.main.async { result(allowed) }
+          center.requestAuthorization(options: [.alert, .sound]) { allowed, error in
+            center.getNotificationSettings { settings in
+              DispatchQueue.main.async {
+                // Allowed but without banners is as good as off.
+                result(
+                  error.map {
+                    FlutterError(
+                      code: "permission", message: $0.localizedDescription, details: nil)
+                  } ?? (allowed && settings.alertStyle != .none))
+              }
+            }
           }
+        case "notificationSettings":
+          NSWorkspace.shared.open(
+            URL(
+              string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension"
+                + "?id=\(Bundle.main.bundleIdentifier ?? "")")!)
+          result(nil)
+        case "hideText":
+          Notifier.shared.hidesText = call.arguments as? Bool ?? false
+          result(nil)
         case "notify":
           let args = call.arguments as? [String: Any]
-          let content = UNMutableNotificationContent()
-          content.title = args?["title"] as? String ?? ""
-          content.body = args?["body"] as? String ?? ""
-          content.sound = .default
-          let id = "reminder-\(args?["id"] as? Int ?? 0)"
-          center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) {
-            error in
-            DispatchQueue.main.async {
-              result(
-                error.map {
-                  FlutterError(code: "notify", message: $0.localizedDescription, details: nil)
-                })
-            }
+          Notifier.shared.show(
+            args?["id"] as? Int ?? 0, title: args?["title"] as? String ?? "",
+            body: args?["body"] as? String ?? ""
+          ) { problem in
+            result(problem.map { FlutterError(code: "notify", message: $0, details: nil) })
           }
         case "openLink":
           let link = URL(string: call.arguments as? String ?? "")

@@ -13,6 +13,7 @@ window.reminders = {
   unlock: box.unlock,
   forget: box.forget,
   hasKey: box.hasKey,
+  hideText: box.setHideText,
   seal: box.seal,
   open: async list => JSON.stringify(await box.open(JSON.parse(list))),
 

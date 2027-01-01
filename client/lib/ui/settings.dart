@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_model.dart';
+import '../native.dart' as native;
 import 'theme.dart';
 import 'update.dart';
 
@@ -41,6 +43,8 @@ class SettingsDialog extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(height: 20),
+          _Notifications(app),
           if (app.updater case final updater?) ...[
             const SizedBox(height: 20),
             ListenableBuilder(
@@ -66,6 +70,72 @@ class SettingsDialog extends StatelessWidget {
         onPressed: () => Navigator.pop(context),
         child: const Text('Done'),
       ),
+    ],
+  );
+}
+
+class _Notifications extends StatefulWidget {
+  final AppModel app;
+  const _Notifications(this.app);
+  @override
+  State<_Notifications> createState() => _NotificationsState();
+}
+
+class _NotificationsState extends State<_Notifications> {
+  String? _result;
+
+  Future<void> _setHideText(bool on) async {
+    String? problem;
+    try {
+      await widget.app.setHideText(on);
+    } catch (e) {
+      problem = "This couldn't be changed: ${native.describeError(e)}";
+    }
+    if (mounted) setState(() => _result = problem);
+  }
+
+  Future<void> _test() async {
+    final problem = await widget.app.testNotification();
+    if (!mounted) return;
+    setState(
+      () => _result = problem == null
+          ? 'Sent. If nothing appeared, check Do Not Disturb and the '
+                "system's notification settings."
+          : 'It failed: $problem',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      ListenableBuilder(
+        listenable: widget.app,
+        builder: (_, _) => SwitchListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+          title: const Text('Hide text on the lock screen'),
+          subtitle: const Text(
+            kIsWeb
+                ? "Browsers can't tell when the screen is locked, so their "
+                      'notifications then never show the text.'
+                : 'Notifications only say that there is a reminder until you '
+                      'unlock this device.',
+          ),
+          value: widget.app.hideText,
+          onChanged: _setHideText,
+        ),
+      ),
+      if (!kIsWeb)
+        TextButton.icon(
+          onPressed: _test,
+          icon: const Icon(Icons.notifications_active_outlined),
+          label: const Text('Send a test notification'),
+        ),
+      if (_result != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Text(_result!, style: const TextStyle(color: Grays.faint)),
+        ),
     ],
   );
 }

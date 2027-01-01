@@ -125,6 +125,8 @@ test('creates, changes and deletes, for the owner only', async () => {
 
   const changed = await call('PUT', `/reminders/${body.id}`, { time: now() + 3, message: seal('changed') });
   assert.equal(unseal(changed.body.message), 'changed');
+  assert.ok(body.created >= now() - 5 && body.created <= now());
+  assert.equal(changed.body.created, body.created);
   const { body: deleted } = await call('POST', '/reminders', { time: now() + 2, message: seal('deleted') });
   await call('DELETE', `/reminders/${deleted.id}`);
   await until(async () => (await messages()).includes('changed'));
@@ -189,6 +191,27 @@ test('streams missed and new notifications, until logging out', async () => {
   await call('POST', '/logout', undefined, session);
   await done;
   assert.equal((await call('GET', '/me', undefined, session)).status, 401);
+});
+
+test('deletes past reminders, for the owner only', async () => {
+  const ids = async (auth = token) =>
+    (await call('GET', '/notifications', undefined, auth)).body.map((n: any) => n.id) as number[];
+  const other = await login('other', 'battery staple');
+  const all = await ids();
+  assert.ok(all.length >= 4);
+  for (const bad of ['', '?ids=', '?ids=1,x', '?through=-1', '?through=']) {
+    assert.equal((await call('DELETE', `/notifications${bad}`)).status, 400, bad);
+  }
+  await call('DELETE', `/notifications?ids=${all.join(',')}`, undefined, other);
+  await call('DELETE', `/notifications?through=${all[0]}`, undefined, other);
+  assert.deepEqual(await ids(), all);
+  assert.equal((await call('DELETE', `/notifications?ids=${all[0]},${all[2]}`)).status, 200);
+  assert.deepEqual(await ids(), all.filter((_, i) => i !== 0 && i !== 2));
+  // The newest one stays.
+  await call('DELETE', `/notifications?through=${all[3]}`);
+  assert.deepEqual(await ids(), [all[1]]);
+  await call('DELETE', `/notifications?through=${all[1]}`);
+  assert.deepEqual(await ids(), []);
 });
 
 test('takes devices and forgets them after logging out', async () => {

@@ -30,6 +30,16 @@ std::string GetText(const flutter::EncodableValue* args,
   return text ? *text : "";
 }
 
+int GetInt(const flutter::EncodableValue* args, const char* key) {
+  if (const auto* map = std::get_if<flutter::EncodableMap>(args)) {
+    auto it = map->find(flutter::EncodableValue(key));
+    if (it != map->end()) {
+      if (const auto* n = std::get_if<int32_t>(&it->second)) return *n;
+    }
+  }
+  return 0;
+}
+
 // Ends the app; the tray uses WM_APP + 1.
 constexpr UINT kQuitMessage = WM_APP + 2;
 
@@ -161,12 +171,21 @@ void FlutterWindow::SetUpChannel() {
     } else if (method == "askPermission") {
       result->Success(flutter::EncodableValue(true));
     } else if (method == "notify") {
-      if (tray_->Notify(ToWide(GetText(call.arguments(), "title")),
+      if (tray_->Notify(GetInt(call.arguments(), "id"),
+                        ToWide(GetText(call.arguments(), "title")),
                         ToWide(GetText(call.arguments(), "body")))) {
         result->Success();
       } else {
         result->Error("notify", "Windows refused the notification.");
       }
+    } else if (method == "hideText") {
+      const auto* on = std::get_if<bool>(call.arguments());
+      tray_->SetHideText(on && *on);
+      result->Success();
+    } else if (method == "notificationSettings") {
+      ::ShellExecuteW(GetHandle(), L"open", L"ms-settings:notifications",
+                      nullptr, nullptr, SW_SHOWNORMAL);
+      result->Success();
     } else if (method == "openLink") {
       const std::wstring link = ToWide(GetText(call.arguments()));
       // "open" could also run a program, so accept nothing but web pages.

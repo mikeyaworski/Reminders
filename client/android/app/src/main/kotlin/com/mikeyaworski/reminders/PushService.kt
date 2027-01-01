@@ -11,7 +11,7 @@ class PushService : FirebaseMessagingService() {
         app.notify(
             data["id"]?.toIntOrNull() ?: return,
             "Reminder",
-            app.messageKey?.let { Crypto.open(it, data["message"] ?: return) } ?: "Open the app to read it.",
+            app.messageKey?.let { Crypto.open(it, data["message"] ?: return) } ?: HIDDEN_TEXT,
             (data["time"]?.toLongOrNull() ?: return) * 1000,
         )
     }

@@ -84,7 +84,12 @@ jobs:
           flutter pub get --enforce-lockfile
           flutter build macos --release
           app=build/macos/Build/Products/Release/reminders.app
+          # Without a certificate, macOS otherwise takes each version for another
+          # app, which can lose permissions such as the one for notifications.
+          codesign --force --sign - --preserve-metadata=entitlements,flags \
+            --requirements '=designated => identifier "com.mikeyaworski.reminders"' "$app"
           codesign --verify --deep --strict "$app"
+          codesign --display --entitlements - "$app" | grep app-sandbox
           mkdir dmg
           mv "$app" dmg/Reminders.app
           ln -s /Applications dmg/Applications

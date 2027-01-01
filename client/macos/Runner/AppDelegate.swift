@@ -91,3 +91,74 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate, NSMenuD
     completionHandler()
   }
 }
+
+/// Shows notifications, without their text while the screen is locked if the
+/// user wants that.
+final class Notifier {
+  static let shared = Notifier()
+  var hidesText = false
+  private var sawLock = false
+  /// Came while the screen was locked, and are shown in full afterwards.
+  private var hidden: [(id: Int, title: String, body: String)] = []
+
+  private init() {
+    let center = DistributedNotificationCenter.default()
+    center.addObserver(
+      forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main
+    ) { [weak self] _ in self?.sawLock = true }
+    center.addObserver(
+      forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main
+    ) { [weak self] _ in self?.unlocked() }
+  }
+
+  private var isLocked: Bool {
+    let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+    return sawLock || session?["CGSSessionScreenIsLocked"] as? Bool == true
+  }
+
+  private func unlocked() {
+    sawLock = false
+    let all = hidden
+    hidden = []
+    for n in all { add(n.id, n.title, n.body, sound: nil) { _ in } }
+  }
+
+  /// Calls back with what went wrong, if anything.
+  func show(_ id: Int, title: String, body: String, _ done: @escaping (String?) -> Void) {
+    let hide = hidesText && isLocked
+    if hide { hidden.append((id, title, body)) }
+    add(id, title, hide ? "Unlock this Mac to read it." : body, sound: .default) { problem in
+      // The app then shows the reminder in its window, which may be closed.
+      if problem != nil {
+        NSApp.windows.first { $0 is MainFlutterWindow }?.orderFrontRegardless()
+        NSApp.requestUserAttention(.criticalRequest)
+      }
+      done(problem)
+    }
+  }
+
+  private func add(
+    _ id: Int, _ title: String, _ body: String, sound: UNNotificationSound?,
+    _ done: @escaping (String?) -> Void
+  ) {
+    let content = UNMutableNotificationContent()
+    content.title = title
+    content.body = body
+    content.sound = sound
+    let center = UNUserNotificationCenter.current()
+    center.getNotificationSettings { settings in
+      guard settings.authorizationStatus == .authorized
+        || settings.authorizationStatus == .provisional
+      else {
+        DispatchQueue.main.async { done("Notifications are off in the system settings.") }
+        return
+      }
+      // Takes the place of an earlier one with the same name.
+      center.add(
+        UNNotificationRequest(identifier: "reminder-\(id)", content: content, trigger: nil)
+      ) { error in
+        DispatchQueue.main.async { done(error?.localizedDescription) }
+      }
+    }
+  }
+}

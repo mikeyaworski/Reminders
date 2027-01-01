@@ -16,7 +16,7 @@
 |---|---|
 | `lib/app_model.dart` | State, connection, encryption of messages |
 | `lib/api.dart` | Requests to the server |
-| `lib/times.dart` | Reads times such as `tomorrow 9am` |
+| `lib/times.dart` | Reads times such as `tomorrow 9am` or `Friday at 2pm` |
 | `lib/updater.dart`, `lib/zip.dart` | Updates from GitHub releases |
 | `lib/links.dart` | Finds links in messages |
 | `lib/ui` | Screens |

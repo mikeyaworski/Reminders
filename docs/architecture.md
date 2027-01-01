@@ -58,11 +58,12 @@ All under `/api`, as JSON. Apps send a token, browsers a cookie.
 | `GET /reminders`, `POST /reminders` | List, create |
 | `PUT /reminders/:id`, `DELETE /reminders/:id` | Change, delete |
 | `GET /notifications` | The last 100 that were sent |
+| `DELETE /notifications?ids=1,2` or `?through=2` | Delete some of them, or all up to one |
 | `GET /events` | The live connection |
 | `GET /push`, `POST /devices` | Settings for push, and registering a device |
 
 A reminder has `id`, `message` (encrypted), `time`, `end_time`, `max_occurrences` and
-`interval`. Times are seconds since 1970, intervals seconds.
+`interval`. The server adds `next_time` and `created`. Times are seconds since 1970, intervals seconds.
 
 ## Tables
 
