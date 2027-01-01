@@ -17,11 +17,14 @@
 | `lib/app_model.dart` | State, connection, encryption of messages |
 | `lib/api.dart` | Requests to the server |
 | `lib/times.dart` | Reads times such as `tomorrow 9am` |
+| `lib/updater.dart`, `lib/zip.dart` | Updates from GitHub releases |
+| `lib/links.dart` | Finds links in messages |
 | `lib/ui` | Screens |
 | `lib/native.dart` | What each platform does itself; see the next rows |
-| `windows/runner` | `crypto.cpp`, `tray.cpp`, `flutter_window.cpp` |
-| `android/app/src/main/kotlin` | `Crypto.kt`, `PushService.kt`, `MainActivity.kt`, `App.kt` |
-| `macos/Runner` | `MainFlutterWindow.swift`, `AppDelegate.swift` |
+| `windows/runner` | `crypto.cpp`, `tray.cpp`, `pinned_icons.cpp`, `flutter_window.cpp` |
+| `android/app/src/main/kotlin` | `Crypto.kt`, `PushService.kt`, `ReminderActivity.kt`, `App.kt`, `LauncherIcon.kt`, `Installer.kt` |
+| `macos/Runner` | `MainFlutterWindow.swift`, `AppDelegate.swift`, `SelfUpdate.swift` |
+| `macos/Installer` | Replaces the app during an update |
 | `web` | `crypto.js`, `native.js`, `push.js` |
 
 ## Run it locally
@@ -99,21 +102,29 @@ The second command is only needed once.
 
 ## Releases
 
-Optional. Pushing a tag makes GitHub build all apps and publish them as a release.
+GitHub builds all apps and publishes them once `master` has a new version number. The
+installed apps then [offer the update](4-apps.md#updates).
 
-1. Once, make a signing key for Android, and never lose it:
+1. Once, make a signing key for Android, and never lose it. One from another app of
+   yours also works:
 
    ```powershell
    keytool -genkeypair -keystore release.jks -alias release -keyalg RSA -keysize 4096 -validity 10000
    ```
 
    Add it to the repository's secrets on GitHub: `ANDROID_KEY`, the file as Base64,
-   and `ANDROID_KEY_PASSWORD`. Keep the file outside of this folder. Phones with an
-   APK you built yourself have to uninstall that first.
+   and `ANDROID_KEY_PASSWORD`. Keep the file outside of this folder. Until both exist,
+   the **Apps** workflow fails at "Check the Android key".
 
-2. Set the version in `client/pubspec.yaml`, and raise the number after the `+`.
-3. Push a tag:
+2. For each release, set the version in `client/pubspec.yaml`, raise the number after
+   the `+`, and set the same version in `client/lib/version.dart`.
+3. Push to `master`.
 
-   ```powershell
-   git tag v1.0.1; git push origin v1.0.1
-   ```
+To try an update without a release, build with
+`--dart-define=UPDATE_FEED=http://127.0.0.1:<port>/latest`, and serve JSON like
+GitHub's there.
+
+## Icons
+
+`python tool/make_icons.py` in `client` draws them all. Android 8 and later use the
+ones in `res/drawable` instead, which have to match.

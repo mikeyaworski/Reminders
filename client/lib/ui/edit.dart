@@ -151,6 +151,9 @@ class _EditDialogState extends State<EditDialog> {
     controller: field,
     onChanged: (_) => setState(() {}),
     onSubmitted: (_) => _save(),
+    // Otherwise browsers get the hint too. They hide it, but extensions that
+    // change colors make it visible, on top of the one drawn here.
+    autofillHints: null,
     decoration: InputDecoration(
       labelText: label,
       hintText: '20 min, 6:30 pm, tomorrow 9:00',
@@ -216,7 +219,7 @@ class _EditDialogState extends State<EditDialog> {
               ],
             ),
           SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
             title: const Text('Repeat'),
             value: _repeat,
             onChanged: (on) => setState(() => _repeat = on),

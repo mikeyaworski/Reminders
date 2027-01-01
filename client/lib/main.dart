@@ -15,17 +15,20 @@ class RemindersApp extends StatelessWidget {
   const RemindersApp({super.key, required this.app});
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Reminders',
-    debugShowCheckedModeBanner: false,
-    theme: buildTheme(),
-    home: ListenableBuilder(
-      listenable: app,
-      builder: (_, _) => !app.loaded
-          ? const Scaffold()
-          : app.signedIn
-          ? Home(app: app)
-          : LoginPage(app: app),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: app.accent,
+    builder: (_, accent, _) => MaterialApp(
+      title: 'Reminders',
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(accent),
+      home: ListenableBuilder(
+        listenable: app,
+        builder: (_, _) => !app.loaded
+            ? const Scaffold()
+            : app.signedIn
+            ? Home(app: app)
+            : LoginPage(app: app),
+      ),
     ),
   );
 }

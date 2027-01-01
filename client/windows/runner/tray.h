@@ -15,6 +15,9 @@ class Tray {
   explicit Tray(HWND window);
   ~Tray();
 
+  // Shows the icon with this resource ID from now on.
+  void SetIcon(int id);
+
   bool Notify(const std::wstring& title, const std::wstring& body);
 
   enum class Action { kNone, kOpen, kQuit };
@@ -26,7 +29,7 @@ class Tray {
   Action ShowMenu(int x, int y);
 
   HWND window_;
-  HICON icon_;
+  HICON icon_ = nullptr;
   UINT taskbar_created_;
 };
 

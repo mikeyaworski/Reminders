@@ -53,15 +53,23 @@ class App : Application() {
         )
     }
 
+    /** As in lib/ui/theme.dart. */
+    private fun accentColor() = when (store.getString("accent", null)) {
+        "purple" -> 0xFF8F63F4
+        "green" -> 0xFF1ED760
+        "red" -> 0xFFF0434E
+        else -> 0xFF3B8CFF
+    }.toInt()
+
     fun notify(id: Int, title: String, body: String, time: Long = System.currentTimeMillis()) {
         val open = PendingIntent.getActivity(
             this, 0,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(this, ReminderActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_bell)
-            .setColor(0xFF3B8CFF.toInt())
+            .setColor(accentColor())
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))

@@ -6,6 +6,7 @@
 
 #include "crypto.h"
 #include "flutter/generated_plugin_registrant.h"
+#include "resource.h"
 
 namespace {
 
@@ -28,6 +29,9 @@ std::string GetText(const flutter::EncodableValue* args,
   const auto* text = args ? std::get_if<std::string>(args) : nullptr;
   return text ? *text : "";
 }
+
+// Ends the app; the tray uses WM_APP + 1.
+constexpr UINT kQuitMessage = WM_APP + 2;
 
 constexpr wchar_t kLoginFile[] = L"login.dat", kKeyFile[] = L"key.dat";
 
@@ -163,10 +167,69 @@ void FlutterWindow::SetUpChannel() {
       } else {
         result->Error("notify", "Windows refused the notification.");
       }
+    } else if (method == "openLink") {
+      const std::wstring link = ToWide(GetText(call.arguments()));
+      // "open" could also run a program, so accept nothing but web pages.
+      const bool web =
+          link.rfind(L"https://", 0) == 0 || link.rfind(L"http://", 0) == 0;
+      result->Success(flutter::EncodableValue(
+          web && reinterpret_cast<INT_PTR>(
+                     ::ShellExecuteW(GetHandle(), L"open", link.c_str(),
+                                     nullptr, nullptr, SW_SHOWNORMAL)) > 32));
+    } else if (method == "showIcon") {
+      ShowIcon(GetText(call.arguments()));
+      result->Success();
+    } else if (method == "refreshIcons") {
+      PinnedIcons::ForgetCached();
+      result->Success();
+    } else if (method == "restart") {
+      result->Success(flutter::EncodableValue(Restart()));
     } else if (!HandleCrypto(method, call.arguments(), result)) {
       result->NotImplemented();
     }
   });
+}
+
+void FlutterWindow::ShowIcon(const std::string& color) {
+  const int id = color == "purple"  ? IDI_PURPLE_ICON
+                 : color == "green" ? IDI_GREEN_ICON
+                 : color == "red"   ? IDI_RED_ICON
+                                    : IDI_APP_ICON;
+  const UINT dpi = ::GetDpiForWindow(GetHandle());
+  auto show = [&](WPARAM kind, int metric, HICON& icon) {
+    const int size = ::GetSystemMetricsForDpi(metric, dpi);
+    auto fresh = static_cast<HICON>(
+        ::LoadImageW(::GetModuleHandleW(nullptr), MAKEINTRESOURCEW(id),
+                     IMAGE_ICON, size, size, LR_DEFAULTCOLOR));
+    if (!fresh) return;
+    ::SendMessageW(GetHandle(), WM_SETICON, kind,
+                   reinterpret_cast<LPARAM>(fresh));
+    if (icon) ::DestroyIcon(icon);
+    icon = fresh;
+  };
+  show(ICON_BIG, SM_CXICON, big_icon_);
+  show(ICON_SMALL, SM_CXSMICON, small_icon_);
+  tray_->SetIcon(id);
+  pinned_icons_.Show(id);
+}
+
+bool FlutterWindow::Restart() {
+  // An update renamed this program, and put the new one under its old name.
+  wchar_t path[MAX_PATH] = {};
+  ::GetModuleFileNameW(nullptr, path, MAX_PATH);
+  std::wstring command = L"\"" + std::wstring(path) + L"\" --restarted";
+  STARTUPINFOW startup = {sizeof(startup)};
+  PROCESS_INFORMATION process = {};
+  if (!::CreateProcessW(path, command.data(), nullptr, nullptr, FALSE, 0,
+                        nullptr, nullptr, &startup, &process)) {
+    return false;
+  }
+  // Lets it come to the front once it has a window.
+  ::AllowSetForegroundWindow(process.dwProcessId);
+  ::CloseHandle(process.hThread);
+  ::CloseHandle(process.hProcess);
+  ::PostMessageW(GetHandle(), kQuitMessage, 0, 0);
+  return true;
 }
 
 UINT FlutterWindow::ShowMessage() {
@@ -211,6 +274,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       return 0;
     }
   }
+  if (message == kQuitMessage) {
+    ::DestroyWindow(hwnd);
+    return 0;
+  }
   if (message == ShowMessage()) {
     BringToFront();
     return 0;
@@ -221,6 +288,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       // Reminders keep arriving; Quit is in the tray's menu.
       ::ShowWindow(hwnd, SW_HIDE);
       return 0;
+    case WM_ACTIVATEAPP:
+      // The user may have pinned the app in the meantime.
+      if (wparam) pinned_icons_.Refresh();
+      break;
     case WM_GETMINMAXINFO: {
       double scale = ::GetDpiForWindow(hwnd) / 96.0;
       auto* info = reinterpret_cast<MINMAXINFO*>(lparam);

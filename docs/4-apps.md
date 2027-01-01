@@ -1,58 +1,37 @@
 # 4. Install the apps
 
-Build these on your computer, which needs [Flutter](https://docs.flutter.dev/install)
-3.50 or later. Each app asks for the server's address once, such as `reminders.example.com`.
+Download them from **Releases** in the repository on GitHub. There is no release yet?
+See [Releases](development.md#releases), or [build them yourself](#build-them-yourself).
+
+Each app asks for the server's address once, such as `reminders.example.com`.
 
 ## Windows
 
-Building also needs the Visual Studio 2022 C++ build tools.
-
-1. Build and install. Quit the app in the tray first when updating:
-
-   ```powershell
-   cd client; flutter build windows --release; cd ..
-   ```
-   ```powershell
-   robocopy client\build\windows\x64\runner\Release "$env:LOCALAPPDATA\Programs\Reminders" /MIR
-   ```
-
-2. Open `reminders.exe` in `%LOCALAPPDATA%\Programs\Reminders` and log in.
+1. Unpack `reminders.zip` into `%LOCALAPPDATA%\Programs`.
+2. Open `reminders.exe` in the new `Reminders` folder and log in. If Windows warns
+   about an unknown app, choose **More info > Run anyway**.
 3. Right-click the tray icon and turn on **Start with Windows**.
 
 Closing the window keeps it running in the tray, which notifications need.
-For another PC, copy that whole folder.
 
 ## Android
 
 Needs Android 8 or later.
 
-1. Build:
+1. Open `reminders.apk` on the phone. Allow installing from that source.
+2. Log in and allow notifications.
 
-   ```powershell
-   cd client; flutter build apk --release --target-platform android-arm64; cd ..
-   ```
-
-2. Send `client\build\app\outputs\flutter-apk\app-release.apk` to the phone and open
-   it there. Allow installing from that source.
-3. Log in and allow notifications.
-
-Always build it on the same computer. Android refuses updates signed by another one.
-To avoid that, see [Releases](development.md#releases).
+Android refuses an APK that was signed elsewhere than the installed one. Uninstall the
+app first when changing between a release and one you built yourself.
 
 ## macOS
 
-Needs macOS 13 or later for **Start at Login**. Without a Mac with Xcode, GitHub can
-build it:
+Needs macOS 13 or later for **Start at Login**.
 
-1. In the repository on GitHub, open **Actions > Apps > Run workflow**.
-2. Download `macos` from the finished run, unpack it, open `reminders.dmg` and drag
-   the app to Applications.
-3. Open it. macOS refuses, as the app isn't notarized: choose **Open Anyway** under
+1. Open `reminders.dmg` and drag the app to Applications.
+2. Open it. macOS refuses, as the app isn't notarized: choose **Open Anyway** under
    System Settings > Privacy & Security.
-4. Log in, allow notifications, and turn on **Start at Login** in the menu bar icon.
-
-With a Mac: `flutter build macos --release` in `client`. The app is then in
-`build/macos/Build/Products/Release`.
+3. Log in, allow notifications, and turn on **Start at Login** in the menu bar icon.
 
 ## iPad, iPhone and browsers
 
@@ -62,5 +41,39 @@ way. Then choose **Turn on** in the bar at the top.
 
 **Check**, on each device: create a reminder for `1 minute`, close the window or app,
 and wait for the notification.
+
+## Updates
+
+The apps look for a new release twice a day and then show **Update available**.
+Nothing is downloaded until you click it. You stay logged in. Turn this off, or check
+right away, under **Account icon > Settings**. The website always is the newest version.
+
+This only works while the repository is public, as the apps can't log in to GitHub.
+
+## Color
+
+**Account icon > Settings** has four accent colors, for each device on its own. They
+also change the app's icon:
+
+- **Windows**: window, tray, and the icons pinned to the taskbar or the Start menu.
+  `reminders.exe` itself stays blue.
+- **Android**: once you leave the app. Some phones take the icon off the home screen;
+  add it again from the list of apps.
+- **macOS**: in the Dock, while the app runs.
+- **Website**: the icon stays blue.
+
+## Build them yourself
+
+Needs [Flutter](https://docs.flutter.dev/install) 3.50 or later, and for Windows the
+Visual Studio 2022 C++ build tools.
+
+| | In `client` | Result |
+|---|---|---|
+| Windows | `flutter build windows --release` | `build\windows\x64\runner\Release`, the whole folder |
+| Android | `flutter build apk --release --target-platform android-arm64` | `build\app\outputs\flutter-apk\app-release.apk` |
+| macOS | `flutter build macos --release` | `build/macos/Build/Products/Release` |
+
+Without a Mac or Visual Studio, GitHub can do it: open **Actions > Apps > Run
+workflow**, and download the files from the finished run.
 
 Done. See also [Accounts](accounts.md) and [Maintenance](maintenance.md).

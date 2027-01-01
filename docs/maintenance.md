@@ -11,8 +11,8 @@ On the Raspberry Pi, in `~/reminders`.
 | Free space after updates | `docker image prune` |
 
 New versions come from [pushing to `master`](1-image.md). Copy
-`deploy/docker-compose.yml` again only if it changed. Update the apps by
-[installing](4-apps.md) them again; they stay logged in.
+`deploy/docker-compose.yml` again only if it changed. The apps
+[update themselves](4-apps.md#updates).
 
 To go back to an older version, replace `latest` in `docker-compose.yml` with one of
 the tags on Docker Hub.
@@ -60,5 +60,6 @@ You need both:
 | No notifications on Android | Look for a bar at the top of the app. Then allow notifications, and set the app's battery use to unrestricted. |
 | No notifications on Windows or Mac | The app has to run in the tray or menu bar. Check Do Not Disturb. |
 | A notification says "Open the app to read it." | That device has lost its key. Log in again. |
+| "GitHub answered with 404" when checking for updates | There is no release yet, or the repository is private. |
 | Every reminder arrives twice | Two servers use the same database. Stop one. |
 | A daily reminder is an hour off | Repeats are a fixed number of hours, so they shift with daylight saving. Edit the time. |

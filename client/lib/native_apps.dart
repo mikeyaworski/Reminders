@@ -1,5 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+
+import 'updater.dart';
+import 'version.dart';
 
 const _channel = MethodChannel('reminders/native');
 final _android = defaultTargetPlatform == TargetPlatform.android;
@@ -93,3 +98,51 @@ Future<({String? token, String? problem, bool canAsk})> setUpPush(
 }
 
 const pushKind = 'fcm';
+
+/// Opens a web page in the browser. False if that failed.
+Future<bool> openLink(String link) async =>
+    await _channel.invokeMethod<bool>('openLink', link) ?? false;
+
+/// Shows the app's icon in an accent color: on Android's home screen, on the
+/// Windows taskbar or in the Mac's Dock.
+void showIcon(String color) =>
+    _channel.invokeMethod<void>('showIcon', color).ignore();
+
+/// Null while the app is being developed.
+Updater? createUpdater() {
+  if (!kReleaseMode) return null;
+  if (Platform.isWindows) {
+    final app = File(Platform.resolvedExecutable).parent.path;
+    if (removeLeftovers(app)) {
+      // Explorer would go on showing the old version's icon for the program.
+      _channel.invokeMethod<void>('refreshIcons').ignore();
+    }
+    return Updater(
+      version: appVersion,
+      asset: 'reminders.zip',
+      install: (zip) async {
+        await installZip(zip, app);
+        return true;
+      },
+    )..cleanUp();
+  }
+  return Updater(
+    version: appVersion,
+    asset: Platform.isAndroid ? 'reminders.apk' : 'reminders.dmg',
+    install: _install,
+  )..cleanUp();
+}
+
+/// Android asks the user, and ends the app if they agree. macOS only puts the
+/// newer version in place.
+Future<bool> _install(File file) async {
+  try {
+    return await _channel.invokeMethod<bool>('install', file.path) ?? false;
+  } on PlatformException catch (e) {
+    throw UpdateException(e.message ?? "The update couldn't be installed.");
+  }
+}
+
+/// Starts the newer version that is now in place, and ends this one.
+Future<bool> restart() async =>
+    await _channel.invokeMethod<bool>('restart') ?? false;

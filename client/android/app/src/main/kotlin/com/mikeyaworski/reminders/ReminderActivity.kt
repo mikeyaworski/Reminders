@@ -2,17 +2,20 @@ package com.mikeyaworski.reminders
 
 import android.Manifest
 import android.app.NotificationManager
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import com.google.firebase.messaging.FirebaseMessaging
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import kotlin.concurrent.thread
 
 private const val ASK_NOTIFICATIONS = 1
 
-class MainActivity : FlutterActivity() {
+class ReminderActivity : FlutterActivity() {
     private val app get() = application as App
     private var asked: MethodChannel.Result? = null
 
@@ -53,9 +56,30 @@ class MainActivity : FlutterActivity() {
                         app.notify(call.argument("id")!!, call.argument("title")!!, call.argument("body")!!)
                         result.success(null)
                     }
+                    "openLink" -> {
+                        val link = Uri.parse(call.arguments()!!)
+                        result.success(
+                            link.scheme in listOf("http", "https") && runCatching {
+                                startActivity(Intent(Intent.ACTION_VIEW, link))
+                            }.isSuccess,
+                        )
+                    }
+                    "showIcon" -> {
+                        LauncherIcon.color = call.arguments()
+                        app.store.edit().putString("accent", LauncherIcon.color).apply()
+                        result.success(null)
+                    }
+                    "install" -> Installer.install(this, File(call.arguments<String>()!!), result)
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Some phones close the app when its icon changes, so not while it is
+        // being used.
+        if (!isChangingConfigurations) LauncherIcon.apply(this)
     }
 
     private fun inBackground(result: MethodChannel.Result, work: () -> Any?) {

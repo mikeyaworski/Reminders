@@ -13,11 +13,12 @@ constexpr wchar_t kTitle[] = L"Reminders";
 
 // Returns true if this is the only copy running. Otherwise shows the window of
 // the other one, which may be hidden in the tray.
-bool IsOnlyInstance() {
+bool IsOnlyInstance(bool restarted) {
   // Held until the process ends.
   HANDLE mutex = ::CreateMutexW(nullptr, FALSE, L"Local\\RemindersInstance");
   if (!mutex) return true;
-  DWORD wait = ::WaitForSingleObject(mutex, 0);
+  // After an update, the old version is about to end.
+  DWORD wait = ::WaitForSingleObject(mutex, restarted ? 15000 : 0);
   if (wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED) return true;
   HWND window = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", kTitle);
   if (window) {
@@ -33,7 +34,7 @@ bool IsOnlyInstance() {
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
-  if (!IsOnlyInstance()) return EXIT_SUCCESS;
+  if (!IsOnlyInstance(::wcsstr(command_line, L"--restarted"))) return EXIT_SUCCESS;
 
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.

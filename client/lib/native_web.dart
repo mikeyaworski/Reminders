@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:js_interop';
 
+import 'updater.dart';
+
 // See web/native.js.
 @JS('reminders.load')
 external String? _load();
@@ -96,3 +98,19 @@ Future<({String? token, String? problem, bool canAsk})> setUpPush(
 }
 
 const pushKind = 'web';
+
+@JS('window.open')
+external JSAny? _openWindow(String url, String target, String features);
+
+Future<bool> openLink(String link) async {
+  // Gives nothing back because of noopener, so a failure can't be noticed.
+  _openWindow(link, '_blank', 'noopener');
+  return true;
+}
+
+/// Browsers keep the icon that the page came with.
+void showIcon(String color) {}
+
+/// The server always has the newest version.
+Updater? createUpdater() => null;
+Future<bool> restart() async => false;

@@ -7,6 +7,8 @@ import 'package:flutter/widgets.dart';
 
 import 'api.dart';
 import 'native.dart' as native;
+import 'ui/theme.dart';
+import 'updater.dart';
 
 /// Everything the screens show, kept up to date by the server's events.
 class AppModel extends ChangeNotifier with WidgetsBindingObserver {
@@ -20,6 +22,12 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
   /// Why this device gets no push notifications, if it should.
   String? pushProblem;
   bool canAskForPush = false;
+
+  /// Null on the web, which is always the newest version, and while developing.
+  final Updater? updater = native.createUpdater();
+  bool checkUpdates = true;
+
+  final accent = ValueNotifier(Accent.blue);
 
   /// Called for reminders that the system can't show a notification for.
   void Function(String message)? showInApp;
@@ -52,6 +60,10 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     username = store['username'] ?? '';
     _token = store['token'];
     _lastId = store['lastId'];
+    accent.value = Accent.values.asNameMap()[store['accent']] ?? accent.value;
+    native.showIcon(accent.value.name);
+    checkUpdates = store['checkUpdates'] ?? true;
+    updater?.setAutomatic(checkUpdates);
     // Browsers can't see their cookie, so they remember that there is one.
     if (_token != null || store['signedIn'] == true) {
       try {
@@ -73,9 +85,31 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
         'token': _token,
         'signedIn': signedIn,
         'lastId': _lastId,
+        'checkUpdates': checkUpdates,
+        'accent': accent.value.name,
       }),
     ),
   );
+
+  void setAccent(Accent color) {
+    accent.value = color;
+    native.showIcon(color.name);
+    _save();
+  }
+
+  void setCheckUpdates(bool on) {
+    checkUpdates = on;
+    updater?.setAutomatic(on);
+    _save();
+    notifyListeners();
+  }
+
+  /// Installs the newer version, or restarts into it once that is done.
+  /// Returns what went wrong, if anything.
+  Future<String?> continueUpdate() async {
+    if (updater!.stage != UpdateStage.installed) return updater!.update();
+    return await native.restart() ? null : 'Quit Reminders and open it again.';
+  }
 
   /// Runs something from the platform's encryption.
   Future<T> _crypto<T>(Future<T> Function() work, {String? problem}) async {

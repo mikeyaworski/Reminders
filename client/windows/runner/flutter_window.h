@@ -8,6 +8,7 @@
 
 #include <memory>
 
+#include "pinned_icons.h"
 #include "tray.h"
 #include "win32_window.h"
 
@@ -39,6 +40,12 @@ class FlutterWindow : public Win32Window {
   // Notifications and the saved login for the Dart side.
   void SetUpChannel();
   void BringToFront();
+  // Starts the newer version that is in this one's place, and ends this one.
+  bool Restart();
+  // Shows the app's icon in an accent color.
+  void ShowIcon(const std::string& color);
+  PinnedIcons pinned_icons_;
+  HICON big_icon_ = nullptr, small_icon_ = nullptr;
   bool hidden_;
   std::unique_ptr<Tray> tray_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;

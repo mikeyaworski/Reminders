@@ -8,8 +8,11 @@ import '../app_model.dart';
 import '../times.dart';
 import 'edit.dart';
 import 'format.dart';
+import 'message.dart';
 import 'password.dart';
+import 'settings.dart';
 import 'theme.dart';
+import 'update.dart';
 
 class Home extends StatefulWidget {
   final AppModel app;
@@ -40,14 +43,13 @@ class _HomeState extends State<Home> {
     super.dispose();
   }
 
-  void _say(String text, {SnackBarAction? action, int seconds = 5}) {
+  void _say(String text, {int seconds = 5}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(text),
-          action: action,
           persist: false,
           duration: Duration(seconds: seconds),
         ),
@@ -68,16 +70,31 @@ class _HomeState extends State<Home> {
     builder: (_) => EditDialog(app: app, reminder: reminder),
   );
 
-  Future<void> _delete(Reminder r) => _try(() async {
-    await app.delete(r);
-    _say(
-      'Reminder deleted',
-      action: SnackBarAction(
-        label: 'Undo',
-        onPressed: () => _try(() => app.put(r.fields)),
+  Future<void> _delete(Reminder r) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this reminder?'),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Text(r.message, maxLines: 6, overflow: TextOverflow.ellipsis),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            style: TextButton.styleFrom(foregroundColor: Grays.faint),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
       ),
     );
-  });
+    if (sure == true) await _try(() => app.delete(r));
+  }
 
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
@@ -101,6 +118,12 @@ class _HomeState extends State<Home> {
                     style: TextStyle(color: Grays.faint),
                   ),
                 ),
+              if (app.updater case final updater?)
+                UpdateButton(
+                  app,
+                  updater,
+                  narrow: MediaQuery.sizeOf(context).width < 600,
+                ),
               PopupMenuButton<VoidCallback>(
                 tooltip: 'Account',
                 icon: const Icon(Icons.account_circle_outlined),
@@ -113,6 +136,13 @@ class _HomeState extends State<Home> {
                       builder: (_) => PasswordDialog(app: app),
                     ),
                     child: const Text('Change password'),
+                  ),
+                  PopupMenuItem(
+                    value: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => SettingsDialog(app: app),
+                    ),
+                    child: const Text('Settings'),
                   ),
                   PopupMenuItem(
                     value: () => _try(app.logout),
@@ -163,7 +193,7 @@ class _HomeState extends State<Home> {
                       children: [
                         for (final f in app.history)
                           ListTile(
-                            title: Text(f.message),
+                            title: MessageText(f.message),
                             subtitle: Text(
                               formatTime(context, fromEpoch(f.time)),
                             ),
@@ -185,8 +215,7 @@ class _HomeState extends State<Home> {
     final wait = next.difference(DateTime.now());
     return ListTile(
       key: ValueKey(r.id),
-      onTap: () => _edit(r),
-      title: Text(r.message),
+      title: MessageText(r.message),
       subtitle: Text(
         [
           formatTime(context, next),
@@ -198,10 +227,20 @@ class _HomeState extends State<Home> {
             '${r.maxOccurrences} times in total',
         ].join('  ·  '),
       ),
-      trailing: IconButton(
-        tooltip: 'Delete',
-        icon: const Icon(Icons.delete_outline_rounded),
-        onPressed: () => _delete(r),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Edit',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () => _edit(r),
+          ),
+          IconButton(
+            tooltip: 'Delete',
+            icon: const Icon(Icons.delete_outline_rounded),
+            onPressed: () => _delete(r),
+          ),
+        ],
       ),
     );
   }

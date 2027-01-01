@@ -1,5 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
+/// The colors to choose from. Each has its own app icon; see tool/make_icons.py.
+enum Accent {
+  blue('Blue', Color(0xFF3B8CFF), Colors.white),
+  purple('Purple', Color(0xFF8F63F4), Colors.white),
+  green('Green', Color(0xFF1ED760), Colors.black),
+  red('Red', Color(0xFFF0434E), Colors.white);
+
+  final String label;
+  final Color color, onColor;
+  const Accent(this.label, this.color, this.onColor);
+}
+
 /// The same grays as in Music Player.
 abstract final class Grays {
   static const window = Color(0xFF111112);
@@ -11,19 +23,18 @@ abstract final class Grays {
   static const text = Color(0xFFF4F4F5);
 }
 
-ThemeData buildTheme() {
-  const blue = Color(0xFF3B8CFF);
+ThemeData buildTheme(Accent accent) {
   final rounded = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(10),
   );
   return ThemeData(
     splashFactory: NoSplash.splashFactory,
     scaffoldBackgroundColor: Grays.window,
-    colorScheme: const ColorScheme.dark(
-      primary: blue,
-      onPrimary: Colors.white,
-      secondary: blue,
-      onSecondary: Colors.white,
+    colorScheme: ColorScheme.dark(
+      primary: accent.color,
+      onPrimary: accent.onColor,
+      secondary: accent.color,
+      onSecondary: accent.onColor,
       surface: Grays.panel,
       onSurface: Grays.text,
       onSurfaceVariant: Grays.faint,
@@ -33,11 +44,11 @@ ThemeData buildTheme() {
       surfaceContainerHighest: Grays.raised,
       secondaryContainer: Grays.raised,
       onSecondaryContainer: Grays.text,
-      primaryContainer: blue,
-      onPrimaryContainer: Colors.white,
+      primaryContainer: accent.color,
+      onPrimaryContainer: accent.onColor,
       outline: Grays.line,
       outlineVariant: Grays.hover,
-      error: Color(0xFFFF7B72),
+      error: const Color(0xFFFF7B72),
     ),
     appBarTheme: const AppBarThemeData(
       backgroundColor: Grays.window,
@@ -56,6 +67,16 @@ ThemeData buildTheme() {
       behavior: SnackBarBehavior.floating,
       width: 420,
       shape: rounded,
+    ),
+    // Would turn into the accent color while hovered, and so disappear.
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith(
+        (states) =>
+            states.contains(WidgetState.selected) &&
+                !states.contains(WidgetState.disabled)
+            ? accent.onColor
+            : null,
+      ),
     ),
     listTileTheme: ListTileThemeData(shape: rounded),
   );

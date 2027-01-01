@@ -52,6 +52,20 @@ class MainFlutterWindow: NSWindow {
                 })
             }
           }
+        case "openLink":
+          let link = URL(string: call.arguments as? String ?? "")
+          let web = link?.scheme == "https" || link?.scheme == "http"
+          result(web && NSWorkspace.shared.open(link!))
+        case "showIcon":
+          // In the Dock, for as long as the app runs. Without a picture, as for
+          // blue, it is the app's own icon again.
+          NSApp.applicationIconImage = NSImage(named: "Icon-\(call.arguments as? String ?? "")")
+          result(nil)
+        case "install":
+          SelfUpdate.install(call.arguments as? String ?? "") { problem in
+            result(problem.map { FlutterError(code: "install", message: $0, details: nil) } ?? true)
+          }
+        case "restart": SelfUpdate.restart { result($0) }
         default:
           // Deriving keys takes a moment.
           DispatchQueue.global(qos: .userInitiated).async {

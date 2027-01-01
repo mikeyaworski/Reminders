@@ -68,14 +68,17 @@ std::filesystem::path SecretPath(const wchar_t* name) {
   return path;
 }
 
+HICON LoadTrayIcon(int id) {
+  return static_cast<HICON>(::LoadImageW(
+      ::GetModuleHandleW(nullptr), MAKEINTRESOURCEW(id), IMAGE_ICON,
+      ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON), 0));
+}
+
 }  // namespace
 
 Tray::Tray(HWND window)
     : window_(window),
-      icon_(static_cast<HICON>(::LoadImageW(
-          ::GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON),
-          IMAGE_ICON, ::GetSystemMetrics(SM_CXSMICON),
-          ::GetSystemMetrics(SM_CYSMICON), 0))),
+      icon_(LoadTrayIcon(IDI_APP_ICON)),
       taskbar_created_(::RegisterWindowMessageW(L"TaskbarCreated")) {
   Add();
 }
@@ -99,6 +102,19 @@ void Tray::Add() {
   ::Shell_NotifyIconW(NIM_ADD, &data);
   data.uVersion = NOTIFYICON_VERSION_4;
   ::Shell_NotifyIconW(NIM_SETVERSION, &data);
+}
+
+void Tray::SetIcon(int id) {
+  HICON fresh = LoadTrayIcon(id);
+  if (!fresh) return;
+  NOTIFYICONDATAW data = {sizeof(data)};
+  data.hWnd = window_;
+  data.uID = kIconId;
+  data.uFlags = NIF_ICON;
+  data.hIcon = fresh;
+  ::Shell_NotifyIconW(NIM_MODIFY, &data);
+  ::DestroyIcon(icon_);
+  icon_ = fresh;
 }
 
 bool Tray::Notify(const std::wstring& title, const std::wstring& body) {

@@ -20,14 +20,6 @@ class Reminder {
       endTime = j['end_time'],
       maxOccurrences = j['max_occurrences'],
       interval = j['interval'];
-
-  Map<String, dynamic> get fields => {
-    'message': message,
-    'time': time,
-    'end_time': endTime,
-    'max_occurrences': maxOccurrences,
-    'interval': interval,
-  };
 }
 
 /// A reminder that went off.
