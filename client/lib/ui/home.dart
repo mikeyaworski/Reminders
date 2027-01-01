@@ -169,10 +169,10 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
             ],
           ),
         ),
-        floatingActionButton: FloatingActionButton.extended(
+        floatingActionButton: FloatingActionButton(
           onPressed: _edit,
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('New reminder'),
+          tooltip: 'New reminder',
+          child: const Icon(Icons.add_rounded),
         ),
         body: Column(
           children: [

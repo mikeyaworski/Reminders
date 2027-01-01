@@ -68,7 +68,7 @@ void main() {
     await tester.tap(find.text('Silent'));
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New reminder'));
+    await tester.tap(find.byTooltip('New reminder'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('10 min'));
     await tester.tap(find.text('Save'));
@@ -162,7 +162,7 @@ void main() {
     await check();
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New reminder'));
+    await tester.tap(find.byTooltip('New reminder'));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(Switch));
     await check();
