@@ -2,6 +2,7 @@
 // docker compose run --rm --build test
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -26,11 +27,15 @@ async function stop() {
   server.kill();
   await once(server, 'exit');
 }
-async function setPassword(name: string, password: string) {
-  const child = spawn(process.execPath, ['src/set-password.ts', name], { env, stdio: ['pipe', 'ignore', 'inherit'] });
-  child.stdin.end(`${password}\n`);
-  assert.equal((await once(child, 'exit'))[0], 0);
+async function invite() {
+  const child = spawn(process.execPath, ['src/invite.ts'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+  return String((await once(child.stdout, 'data'))[0]).match(/[0-9a-f-]{23}/)![0];
 }
+// Stands in for the keys and encryption of the devices.
+const keyOf = (password: string) => createHash('sha256').update(password).digest('base64');
+const wrapped = randomBytes(60).toString('base64');
+const seal = (text: string) => Buffer.from(`${'\0'.repeat(28)}${text}`).toString('base64');
+const unseal = (message: string) => Buffer.from(message, 'base64').subarray(28).toString();
 async function call(method: string, path: string, body?: unknown, auth = token) {
   const res = await fetch(root + path, {
     method,
@@ -40,9 +45,9 @@ async function call(method: string, path: string, body?: unknown, auth = token) 
   return { status: res.status, body: await res.json() as any, headers: res.headers };
 }
 const login = async (username: string, password: string) =>
-  (await call('POST', '/login', { username, password }, '')).body.token as string;
+  (await call('POST', '/login', { username, login_key: keyOf(password) }, '')).body.token as string;
 const now = () => Math.floor(Date.now() / 1000);
-const messages = async () => (await call('GET', '/notifications')).body.map((n: any) => n.message);
+const messages = async () => (await call('GET', '/notifications')).body.map((n: any) => unseal(n.message));
 async function until(check: () => Promise<boolean>, ms = 15_000) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) if (await check()) return;
   assert.fail('Timed out');
@@ -50,9 +55,12 @@ async function until(check: () => Promise<boolean>, ms = 15_000) {
 
 before(async () => {
   await db.query('DROP SCHEMA IF EXISTS reminders_app CASCADE');
-  await setPassword('me', 'correct horse');
-  await setPassword('other', 'battery staple');
   await start();
+  for (const [username, password] of [['me', 'correct horse'], ['other', 'battery staple']]) {
+    assert.equal((await call('POST', '/signup', {
+      invite: await invite(), username, login_key: keyOf(password), wrapped_key: wrapped,
+    }, '')).status, 200);
+  }
   token = await login('me', 'correct horse');
 });
 after(async () => {
@@ -63,33 +71,61 @@ after(async () => {
 test('needs a login', async () => {
   assert.equal((await call('GET', '/reminders', undefined, '')).status, 401);
   assert.equal((await call('GET', '/reminders', undefined, 'wrong')).status, 401);
-  assert.equal((await call('POST', '/login', { username: 'me', password: 'wrong' }, '')).status, 401);
-  const res = await call('POST', '/login', { username: 'me', password: 'correct horse', cookie: true }, '');
-  assert.deepEqual(res.body, {});
+  assert.equal((await call('POST', '/login', { username: 'me', login_key: keyOf('wrong') }, '')).status, 401);
+  const res = await call('POST', '/login', { username: 'me', login_key: keyOf('correct horse'), cookie: true }, '');
+  assert.deepEqual(res.body, { wrapped_key: wrapped });
   const cookie = res.headers.get('set-cookie')!;
   assert.match(cookie, /HttpOnly; SameSite=Strict/);
   const me = await fetch(`${root}/me`, { headers: { Cookie: cookie.split(';')[0] } });
-  assert.deepEqual(await me.json(), { username: 'me' });
+  assert.deepEqual(await me.json(), { username: 'me', wrapped_key: wrapped });
+});
+
+test('signs up with an invite that works once', async () => {
+  const code = await invite();
+  const account = { username: 'new', login_key: keyOf('a'), wrapped_key: wrapped };
+  const signUp = async (body: object) => (await call('POST', '/signup', { ...account, ...body }, '')).status;
+  assert.equal(await signUp({ invite: 'wrong' }), 403);
+  assert.equal(await signUp({ invite: code, username: 'Not ok' }), 400);
+  assert.equal(await signUp({ invite: code, login_key: 'my password' }), 400);
+  // Doesn't use up the code.
+  assert.equal(await signUp({ invite: code, username: 'me' }), 409);
+  assert.equal(await signUp({ invite: code }), 200);
+  assert.equal(await signUp({ invite: code, username: 'another' }), 403);
+  await db.query(`INSERT INTO reminders_app.invites VALUES ($1, now() - interval '8 days')`,
+    [createHash('sha256').update('old').digest('hex')]);
+  assert.equal(await signUp({ invite: 'old', username: 'another' }), 403);
+});
+
+test('changes the password and logs out other devices', async () => {
+  const [here, there] = [await login('new', 'a'), await login('new', 'a')];
+  const other = randomBytes(60).toString('base64');
+  const body = { login_key: keyOf('wrong'), new_login_key: keyOf('b'), wrapped_key: other };
+  assert.equal((await call('POST', '/password', body, here)).status, 403);
+  assert.equal((await call('POST', '/password', { ...body, login_key: keyOf('a') }, here)).status, 200);
+  assert.deepEqual((await call('GET', '/me', undefined, here)).body, { username: 'new', wrapped_key: other });
+  assert.equal((await call('GET', '/me', undefined, there)).status, 401);
+  assert.equal(await login('new', 'a'), undefined);
+  assert.ok(await login('new', 'b'));
 });
 
 test('checks reminders', async () => {
-  const ok = { time: now() + 100, message: 'x' };
-  for (const bad of [{ message: '' }, { time: 1.5 }, { time: 'x' }, { interval: 4 }, { end_time: now() }, { max_occurrences: 0 }]) {
+  const ok = { time: now() + 100, message: seal('x') };
+  for (const bad of [{ message: '' }, { message: 'not encrypted' }, { time: 1.5 }, { time: 'x' }, { interval: 4 }, { end_time: now() }, { max_occurrences: 0 }]) {
     assert.equal((await call('POST', '/reminders', { ...ok, ...bad })).status, 400, JSON.stringify(bad));
   }
 });
 
 test('creates, changes and deletes, for the owner only', async () => {
-  const { body } = await call('POST', '/reminders', { time: now() + 2, message: 'first' });
+  const { body } = await call('POST', '/reminders', { time: now() + 2, message: seal('first') });
   const other = await login('other', 'battery staple');
   assert.deepEqual((await call('GET', '/reminders', undefined, other)).body, []);
-  assert.equal((await call('PUT', `/reminders/${body.id}`, { time: now(), message: 'x' }, other)).status, 404);
+  assert.equal((await call('PUT', `/reminders/${body.id}`, { time: now(), message: seal('x') }, other)).status, 404);
   await call('DELETE', `/reminders/${body.id}`, undefined, other);
   assert.equal((await call('GET', '/reminders')).body.length, 1);
 
-  const changed = await call('PUT', `/reminders/${body.id}`, { time: now() + 3, message: 'changed' });
-  assert.equal(changed.body.message, 'changed');
-  const { body: deleted } = await call('POST', '/reminders', { time: now() + 2, message: 'deleted' });
+  const changed = await call('PUT', `/reminders/${body.id}`, { time: now() + 3, message: seal('changed') });
+  assert.equal(unseal(changed.body.message), 'changed');
+  const { body: deleted } = await call('POST', '/reminders', { time: now() + 2, message: seal('deleted') });
   await call('DELETE', `/reminders/${deleted.id}`);
   await until(async () => (await messages()).includes('changed'));
   await sleep(1000);
@@ -98,15 +134,35 @@ test('creates, changes and deletes, for the owner only', async () => {
 });
 
 test('repeats until the maximum', async () => {
-  await call('POST', '/reminders', { time: now() + 1, interval: 5, max_occurrences: 2, message: 'twice' });
+  await call('POST', '/reminders', { time: now() + 1, interval: 5, max_occurrences: 2, message: seal('twice') });
   await until(async () => (await call('GET', '/reminders')).body.length === 0, 20_000);
   await sleep(6000);
   assert.equal((await messages()).filter((m: string) => m === 'twice').length, 2);
 });
 
+test('keeps nothing readable in the database', async () => {
+  const time = now() + 7777;
+  const { body } = await call('POST', '/reminders', { time, interval: 86400, message: seal('secret') });
+  assert.equal(body.next_time - 1, time);
+  const { rows } = await db.query('SELECT * FROM reminders_app.reminders');
+  assert.deepEqual(Object.keys(rows[0]), ['id', 'owner_id', 'data']);
+  const raw = Buffer.from(rows[0].data, 'base64').toString('latin1');
+  for (const text of [String(time), '86400', 'secret', seal('secret')]) assert.ok(!raw.includes(text));
+  await call('DELETE', `/reminders/${body.id}`);
+
+  await stop();
+  const wrongKey = spawn(process.execPath, ['src/index.ts'],
+    { env: { ...env, DATA_KEY: randomBytes(32).toString('base64') }, stdio: ['ignore', 'ignore', 'pipe'] });
+  let error = '';
+  wrongKey.stderr.on('data', data => { error += data; });
+  assert.equal((await once(wrongKey, 'exit'))[0], 1);
+  assert.match(error, /DATA_KEY is not the one/);
+  await start();
+});
+
 test('catches up after being down', async () => {
-  await call('POST', '/reminders', { time: now() + 2, message: 'missed' });
-  await call('POST', '/reminders', { time: now() + 2, interval: 3600, message: 'hourly' });
+  await call('POST', '/reminders', { time: now() + 2, message: seal('missed') });
+  await call('POST', '/reminders', { time: now() + 2, interval: 3600, message: seal('hourly') });
   await stop();
   await sleep(3000);
   await start();
@@ -128,8 +184,8 @@ test('streams missed and new notifications, until logging out', async () => {
   await until(async () => text.includes(all[0].message));
   assert.match(text, /^event: hello\n/);
   assert.equal(text.split('event: fired').length, 2);
-  await call('POST', '/reminders', { time: now() - 5, message: 'live' });
-  await until(async () => text.includes('"live"') && text.includes('event: changed'));
+  await call('POST', '/reminders', { time: now() - 5, message: seal('live') });
+  await until(async () => text.includes(seal('live')) && text.includes('event: changed'));
   await call('POST', '/logout', undefined, session);
   await done;
   assert.equal((await call('GET', '/me', undefined, session)).status, 401);
@@ -148,7 +204,7 @@ test('takes devices and forgets them after logging out', async () => {
 test('limits failed logins', async () => {
   const statuses = [];
   for (let i = 0; i < 11; i++) {
-    statuses.push((await call('POST', '/login', { username: 'nobody', password: 'x' }, '')).status);
+    statuses.push((await call('POST', '/login', { username: 'nobody', login_key: keyOf('x') }, '')).status);
   }
   assert.deepEqual(statuses, [...Array(10).fill(401), 429]);
 });

@@ -4,6 +4,7 @@
 
 #include <optional>
 
+#include "crypto.h"
 #include "flutter/generated_plugin_registrant.h"
 
 namespace {
@@ -17,13 +18,84 @@ std::wstring ToWide(const std::string& s) {
   return out;
 }
 
-std::wstring GetText(const flutter::EncodableValue* args, const char* key) {
-  const auto* map = std::get_if<flutter::EncodableMap>(args);
-  if (!map) return L"";
-  auto it = map->find(flutter::EncodableValue(key));
-  if (it == map->end()) return L"";
-  const auto* text = std::get_if<std::string>(&it->second);
-  return text ? ToWide(*text) : L"";
+// The text in |args|, or the one named |key| if that is a map.
+std::string GetText(const flutter::EncodableValue* args,
+                    const char* key = nullptr) {
+  if (const auto* map = std::get_if<flutter::EncodableMap>(args)) {
+    auto it = map->find(flutter::EncodableValue(key ? key : ""));
+    args = it == map->end() ? nullptr : &it->second;
+  }
+  const auto* text = args ? std::get_if<std::string>(args) : nullptr;
+  return text ? *text : "";
+}
+
+constexpr wchar_t kLoginFile[] = L"login.dat", kKeyFile[] = L"key.dat";
+
+using Result = std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>;
+
+void Reply(Result& result, const std::optional<std::string>& text) {
+  if (text) {
+    result->Success(flutter::EncodableValue(*text));
+  } else {
+    result->Error("crypto", "Encrypting or decrypting failed.");
+  }
+}
+
+// Returns false if |method| is about something else.
+bool HandleCrypto(const std::string& method,
+                  const flutter::EncodableValue* args, Result& result) {
+  if (method == "derive") {
+    auto keys =
+        crypto::Derive(GetText(args, "username"), GetText(args, "password"));
+    if (keys) {
+      result->Success(flutter::EncodableValue(flutter::EncodableMap{
+          {flutter::EncodableValue("login"),
+           flutter::EncodableValue(keys->login)},
+          {flutter::EncodableValue("wrap"),
+           flutter::EncodableValue(keys->wrap)},
+      }));
+    } else {
+      Reply(result, std::nullopt);
+    }
+  } else if (method == "newWrappedKey") {
+    auto key = crypto::NewKey();
+    Reply(result, key ? crypto::Wrap(GetText(args), *key) : std::nullopt);
+  } else if (method == "rewrap") {
+    auto key =
+        crypto::Unwrap(GetText(args, "oldKey"), GetText(args, "wrapped"));
+    Reply(result,
+          key ? crypto::Wrap(GetText(args, "newKey"), *key) : std::nullopt);
+  } else if (method == "unlock") {
+    auto key =
+        crypto::Unwrap(GetText(args, "wrapKey"), GetText(args, "wrapped"));
+    if (key && SaveSecret(kKeyFile, *key)) {
+      result->Success();
+    } else {
+      Reply(result, std::nullopt);
+    }
+  } else if (method == "forget") {
+    DeleteSecret(kKeyFile);
+    result->Success();
+  } else if (method == "hasKey") {
+    result->Success(flutter::EncodableValue(LoadSecret(kKeyFile).has_value()));
+  } else if (method == "seal") {
+    auto key = LoadSecret(kKeyFile);
+    Reply(result, key ? crypto::Seal(*key, GetText(args)) : std::nullopt);
+  } else if (method == "open") {
+    auto key = LoadSecret(kKeyFile);
+    flutter::EncodableList texts;
+    if (const auto* list = std::get_if<flutter::EncodableList>(args)) {
+      for (const auto& sealed : *list) {
+        auto text = key ? crypto::Open(*key, GetText(&sealed)) : std::nullopt;
+        texts.push_back(text ? flutter::EncodableValue(*text)
+                             : flutter::EncodableValue());
+      }
+    }
+    result->Success(flutter::EncodableValue(texts));
+  } else {
+    return false;
+  }
+  return true;
 }
 
 }  // namespace
@@ -72,12 +144,12 @@ void FlutterWindow::SetUpChannel() {
   channel_->SetMethodCallHandler([this](const auto& call, auto result) {
     const auto& method = call.method_name();
     if (method == "load") {
-      auto text = LoadStore();
+      auto text = LoadSecret(kLoginFile);
       result->Success(text ? flutter::EncodableValue(*text)
                            : flutter::EncodableValue());
     } else if (method == "save") {
       const auto* text = std::get_if<std::string>(call.arguments());
-      if (text && SaveStore(*text)) {
+      if (text && SaveSecret(kLoginFile, *text)) {
         result->Success();
       } else {
         result->Error("save", "The login could not be saved.");
@@ -85,13 +157,13 @@ void FlutterWindow::SetUpChannel() {
     } else if (method == "askPermission") {
       result->Success(flutter::EncodableValue(true));
     } else if (method == "notify") {
-      if (tray_->Notify(GetText(call.arguments(), "title"),
-                        GetText(call.arguments(), "body"))) {
+      if (tray_->Notify(ToWide(GetText(call.arguments(), "title")),
+                        ToWide(GetText(call.arguments(), "body")))) {
         result->Success();
       } else {
         result->Error("notify", "Windows refused the notification.");
       }
-    } else {
+    } else if (!HandleCrypto(method, call.arguments(), result)) {
       result->NotImplemented();
     }
   });

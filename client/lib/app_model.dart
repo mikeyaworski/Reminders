@@ -14,8 +14,8 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
   List<Fired> history = [];
   bool signedIn = false, loaded = false, online = false;
 
-  /// The address that was last used.
-  String server = '';
+  /// The address and user that were last used.
+  String server = '', username = '';
 
   /// Why this device gets no push notifications, if it should.
   String? pushProblem;
@@ -49,10 +49,18 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
       debugPrint('The saved login could not be read: $e');
     }
     server = native.webServer ?? store['server'] ?? '';
+    username = store['username'] ?? '';
     _token = store['token'];
     _lastId = store['lastId'];
     // Browsers can't see their cookie, so they remember that there is one.
-    if (_token != null || store['signedIn'] == true) _connect();
+    if (_token != null || store['signedIn'] == true) {
+      try {
+        // Without it, logging in again is the only way to read anything.
+        if (await native.hasKey()) _connect();
+      } catch (e) {
+        debugPrint('The key could not be read: $e');
+      }
+    }
     loaded = true;
     notifyListeners();
   }
@@ -61,6 +69,7 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     native.saveStore(
       jsonEncode({
         'server': server,
+        'username': username,
         'token': _token,
         'signedIn': signedIn,
         'lastId': _lastId,
@@ -68,23 +77,80 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     ),
   );
 
-  Future<void> login(String address, String username, String password) async {
-    final to = native.webServer ?? parseServer(address);
-    final api = Api(to, null);
+  /// Runs something from the platform's encryption.
+  Future<T> _crypto<T>(Future<T> Function() work, {String? problem}) async {
     try {
-      final result = await api.call('POST', '/login', {
-        'username': username,
-        'password': password,
-        if (kIsWeb) 'cookie': true,
-      });
-      _token = result['token'];
+      return await work();
+    } catch (e) {
+      throw ApiException(problem ?? "This device couldn't encrypt: $e");
+    }
+  }
+
+  Future<dynamic> _callOnce(String server, String path, Object body) async {
+    final api = Api(server, null);
+    try {
+      return await api.call('POST', path, body);
     } finally {
       api.close();
     }
+  }
+
+  Future<void> login(String address, String name, String password) async {
+    final to = native.webServer ?? parseServer(address);
+    name = name.trim().toLowerCase();
+    final keys = await _crypto(() => native.derive(name, password));
+    final result = await _callOnce(to, '/login', {
+      'username': name,
+      'login_key': keys.login,
+      if (kIsWeb) 'cookie': true,
+    });
+    await _crypto(
+      () => native.unlock(keys.wrap, result['wrapped_key']),
+      problem: "This password doesn't open the account's reminders.",
+    );
+    _token = result['token'];
     server = to;
+    username = name;
     _lastId = null;
     _connect();
     _save();
+  }
+
+  Future<void> signUp(
+    String address,
+    String invite,
+    String name,
+    String password,
+  ) async {
+    final to = native.webServer ?? parseServer(address);
+    name = name.trim().toLowerCase();
+    final keys = await _crypto(() => native.derive(name, password));
+    await _callOnce(to, '/signup', {
+      'invite': invite,
+      'username': name,
+      'login_key': keys.login,
+      'wrapped_key': await _crypto(() => native.newWrappedKey(keys.wrap)),
+    });
+    await login(address, name, password);
+  }
+
+  /// Other devices have to log in again. Reminders stay as they are.
+  Future<void> changePassword(String current, String password) async {
+    final account = await _api!.call('GET', '/me');
+    final old = await _crypto(
+      () => native.derive(account['username'], current),
+    );
+    final keys = await _crypto(
+      () => native.derive(account['username'], password),
+    );
+    await _api!.call('POST', '/password', {
+      'login_key': old.login,
+      'new_login_key': keys.login,
+      'wrapped_key': await _crypto(
+        () => native.rewrap(old.wrap, keys.wrap, account['wrapped_key']),
+        problem: 'The current password is wrong.',
+      ),
+    });
   }
 
   Future<void> logout() async {
@@ -107,6 +173,7 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     history = [];
     signedIn = online = _pushTried = _pushOn = canAskForPush = false;
     pushProblem = null;
+    native.forget().ignore();
     _save();
     notifyListeners();
   }
@@ -141,7 +208,7 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
             case 'changed':
               await refresh();
             case 'fired':
-              _onFired(Fired.fromJson(data));
+              await _onFired(data, run);
           }
         }
       } catch (e) {
@@ -156,8 +223,21 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  void _onFired(Fired fired) {
-    if (fired.id <= (_lastId ?? 0)) return;
+  /// Decrypts the messages of what the server sent.
+  Future<List<T>> _read<T>(
+    List<dynamic> list,
+    T Function(Map<String, dynamic>, String) make,
+  ) async {
+    final texts = await native.open([for (final j in list) j['message']]);
+    return [
+      for (final (i, j) in list.indexed)
+        make(j, texts[i] ?? "(This message can't be decrypted)"),
+    ];
+  }
+
+  Future<void> _onFired(Map<String, dynamic> data, int run) async {
+    final [fired] = await _read([data], Fired.fromJson);
+    if (run != _run || fired.id <= (_lastId ?? 0)) return;
     _lastId = fired.id;
     _save();
     if (!history.any((f) => f.id == fired.id)) {
@@ -201,10 +281,14 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
       api.call('GET', '/reminders'),
       api.call('GET', '/notifications'),
     ]);
+    final (newReminders, newHistory) = await (
+      _read(list, Reminder.fromJson),
+      _read(past, Fired.fromJson),
+    ).wait;
     if (api != _api) return;
-    reminders = [for (final r in list) Reminder.fromJson(r)]
+    reminders = newReminders
       ..sort((a, b) => (a.nextTime ?? 0).compareTo(b.nextTime ?? 0));
-    history = [for (final n in past) Fired.fromJson(n)];
+    history = newHistory;
     notifyListeners();
   }
 
@@ -245,6 +329,8 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Creates a reminder, or changes the one with [id].
   Future<void> put(Map<String, dynamic> fields, {String? id}) async {
+    final message = fields['message'] as String;
+    fields = {...fields, 'message': await _crypto(() => native.seal(message))};
     id == null
         ? await _api!.call('POST', '/reminders', fields)
         : await _api!.call('PUT', '/reminders/$id', fields);

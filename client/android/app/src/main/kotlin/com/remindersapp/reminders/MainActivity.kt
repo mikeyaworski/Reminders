@@ -8,6 +8,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import kotlin.concurrent.thread
 
 private const val ASK_NOTIFICATIONS = 1
 
@@ -25,6 +26,27 @@ class MainActivity : FlutterActivity() {
                         app.store.edit().putString("store", call.arguments()).apply()
                         result.success(null)
                     }
+                    "derive" -> inBackground(result) {
+                        Crypto.derive(call.argument("username")!!, call.argument("password")!!)
+                    }
+                    "newWrappedKey" -> inBackground(result) { Crypto.wrap(call.arguments()!!, Crypto.newKey()) }
+                    "rewrap" -> inBackground(result) {
+                        val key = Crypto.unwrap(call.argument("oldKey")!!, call.argument("wrapped")!!)
+                        Crypto.wrap(call.argument("newKey")!!, key!!)
+                    }
+                    "unlock" -> inBackground(result) {
+                        app.messageKey = Crypto.unwrap(call.argument("wrapKey")!!, call.argument("wrapped")!!)!!
+                    }
+                    "forget" -> {
+                        app.messageKey = null
+                        result.success(null)
+                    }
+                    "hasKey" -> result.success(app.messageKey != null)
+                    "seal" -> inBackground(result) { Crypto.seal(app.messageKey!!, call.arguments()!!) }
+                    "open" -> inBackground(result) {
+                        val key = app.messageKey
+                        call.arguments<List<String>>()!!.map { sealed -> key?.let { Crypto.open(it, sealed) } }
+                    }
                     "askPermission" -> askPermission(result)
                     "pushToken" -> getPushToken(call.arguments()!!, result)
                     "notify" -> {
@@ -34,6 +56,18 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun inBackground(result: MethodChannel.Result, work: () -> Any?) {
+        thread {
+            val outcome = runCatching(work)
+            runOnUiThread {
+                outcome.fold(
+                    { result.success(if (it == Unit) null else it) },
+                    { result.error("crypto", it.toString(), null) },
+                )
+            }
+        }
     }
 
     private fun notificationsAllowed() =

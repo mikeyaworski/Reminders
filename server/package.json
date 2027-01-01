@@ -8,7 +8,9 @@
   },
   "scripts": {
     "start": "node src/index.ts",
-    "set-password": "node src/set-password.ts",
+    "new-key": "node -p \"crypto.randomBytes(32).toString('base64')\"",
+    "invite": "node src/invite.ts",
+    "delete-user": "node src/delete-user.ts",
     "check": "tsc",
     "test": "node --test --test-concurrency=1 test/*.test.ts"
   },

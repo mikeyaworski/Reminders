@@ -1,4 +1,6 @@
 import Cocoa
+import CommonCrypto
+import CryptoKit
 import FlutterMacOS
 import UserNotifications
 
@@ -50,8 +52,84 @@ class MainFlutterWindow: NSWindow {
                 })
             }
           }
-        default: result(FlutterMethodNotImplemented)
+        default:
+          // Deriving keys takes a moment.
+          DispatchQueue.global(qos: .userInitiated).async {
+            let reply = Self.handleCrypto(call)
+            DispatchQueue.main.async { result(reply) }
+          }
         }
       }
+  }
+  private static func handleCrypto(_ call: FlutterMethodCall) -> Any? {
+    let args = call.arguments as? [String: String] ?? [:]
+    let text = call.arguments as? String ?? ""
+    let store = UserDefaults.standard
+    let key = store.string(forKey: "messageKey")
+    do {
+      switch call.method {
+      case "derive":
+        return try Crypto.derive(username: args["username"] ?? "", password: args["password"] ?? "")
+      case "newWrappedKey":
+        return try Crypto.encrypt(text, SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) })
+      case "rewrap":
+        let messageKey = try Crypto.decrypt(args["oldKey"] ?? "", args["wrapped"] ?? "")
+        return try Crypto.encrypt(args["newKey"] ?? "", messageKey)
+      case "unlock":
+        let messageKey = try Crypto.decrypt(args["wrapKey"] ?? "", args["wrapped"] ?? "")
+        store.set(messageKey.base64EncodedString(), forKey: "messageKey")
+        return nil
+      case "forget":
+        store.removeObject(forKey: "messageKey")
+        return nil
+      case "hasKey": return key != nil
+      case "seal": return try Crypto.encrypt(key ?? "", Data(text.utf8))
+      case "open":
+        return (call.arguments as? [String] ?? []).map { sealed -> Any in
+          guard let bytes = try? Crypto.decrypt(key ?? "", sealed) else { return NSNull() }
+          return String(decoding: bytes, as: UTF8.self)
+        }
+      default: return FlutterMethodNotImplemented
+      }
+    } catch {
+      return FlutterError(code: "crypto", message: "\(error)", details: nil)
+    }
+  }
+}
+
+/// The encryption of reminders, with what macOS has built in. Every platform does
+/// the same; docs/security.md describes it. Keys and encrypted data are Base64.
+private enum Crypto {
+  struct Failure: Error {}
+
+  static func derive(username: String, password: String) throws -> [String: String] {
+    let salt = Array("reminders:\(username)".utf8)
+    var master = [UInt8](repeating: 0, count: 32)
+    let status = CCKeyDerivationPBKDF(
+      CCPBKDFAlgorithm(kCCPBKDF2), password, password.utf8.count, salt, salt.count,
+      CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), 600_000, &master, master.count)
+    guard status == kCCSuccess else { throw Failure() }
+    let key = SymmetricKey(data: master)
+    func mac(_ name: String) -> String {
+      Data(HMAC<SHA256>.authenticationCode(for: Data(name.utf8), using: key)).base64EncodedString()
+    }
+    return ["login": mac("login"), "wrap": mac("wrap")]
+  }
+
+  private static func decode(_ text: String) throws -> Data {
+    guard let data = Data(base64Encoded: text) else { throw Failure() }
+    return data
+  }
+
+  static func encrypt(_ key: String, _ bytes: Data) throws -> String {
+    // Nonce, data and tag in one.
+    let sealed = try AES.GCM.seal(bytes, using: SymmetricKey(data: decode(key)))
+    guard let all = sealed.combined else { throw Failure() }
+    return all.base64EncodedString()
+  }
+
+  /// Throws if the key is wrong or the data was changed.
+  static func decrypt(_ key: String, _ sealed: String) throws -> Data {
+    try AES.GCM.open(AES.GCM.SealedBox(combined: decode(sealed)), using: SymmetricKey(data: decode(key)))
   }
 }

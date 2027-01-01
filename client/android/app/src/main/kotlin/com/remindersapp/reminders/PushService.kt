@@ -3,7 +3,7 @@ package com.remindersapp.reminders
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
-/** Shows reminders that the server pushed, also while the app isn't running. */
+/** Decrypts and shows reminders that the server pushed, also while the app isn't running. */
 class PushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data
@@ -11,7 +11,7 @@ class PushService : FirebaseMessagingService() {
         app.notify(
             data["id"]?.toIntOrNull() ?: return,
             "Reminder",
-            data["message"] ?: return,
+            app.messageKey?.let { Crypto.open(it, data["message"] ?: return) } ?: "Open the app to read it.",
             (data["time"]?.toLongOrNull() ?: return) * 1000,
         )
     }

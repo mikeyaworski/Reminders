@@ -1,7 +1,11 @@
 import type { Request, Response } from 'express';
 import { pool } from './db.ts';
+import { open } from './vault.ts';
 
+/** The message is encrypted; devices decrypt it. */
 export type Notification = { id: number, time: number, message: string };
+
+export const readNotification = ({ id, data }: { id: number, data: string }): Notification => ({ id, ...open(data) });
 
 // Everything that is connected right now, with the events that have to wait
 // until the missed ones were sent.
@@ -46,12 +50,12 @@ export async function streamEvents(req: Request, res: Response): Promise<void> {
   const { rows: [{ last }] } = await pool.query(
     'SELECT coalesce(max(id), 0) AS last FROM reminders_app.notifications WHERE owner_id = $1', [ownerId]);
   const { rows: missed } = Number.isSafeInteger(after) && after >= 0
-    ? await pool.query<Notification>(
-      `SELECT id, time, message FROM reminders_app.notifications
+    ? await pool.query(
+      `SELECT id, data FROM reminders_app.notifications
        WHERE owner_id = $1 AND id > $2 AND id <= $3 ORDER BY id`, [ownerId, after, last])
     : { rows: [] };
   res.write(format('hello', { last }));
-  for (const notification of missed) res.write(format('fired', notification));
+  for (const row of missed) res.write(format('fired', readNotification(row)));
   for (const event of client.waiting!) res.write(event);
   client.waiting = null;
 }

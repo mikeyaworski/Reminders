@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import * as webPush from 'web-push';
 import { pool } from './db.ts';
 import { emit, type Notification } from './events.ts';
+import { open, seal } from './vault.ts';
 
 // The files from Firebase, as Base64.
 const readJson = (base64: string | undefined) => base64 ? JSON.parse(Buffer.from(base64, 'base64').toString()) : null;
@@ -32,9 +33,13 @@ export async function setUpPush(): Promise<void> {
   // Made once. Browsers only accept pushes signed with the key they signed up with.
   await pool.query(
     `INSERT INTO reminders_app.settings (key, value) VALUES ('vapid', $1) ON CONFLICT DO NOTHING`,
-    [JSON.stringify(webPush.generateVAPIDKeys())]);
+    [seal(webPush.generateVAPIDKeys())]);
   const { rows } = await pool.query(`SELECT value FROM reminders_app.settings WHERE key = 'vapid'`);
-  vapid = rows[0].value;
+  try {
+    vapid = open(rows[0].value);
+  } catch {
+    throw new Error('DATA_KEY is not the one this database was encrypted with.');
+  }
   pushConfig = { vapidPublicKey: vapid.publicKey, firebase: getFirebaseOptions() };
   if (!pushConfig.firebase) console.log('Firebase is not set up, so Android gets no push notifications.');
 }
@@ -121,9 +126,11 @@ async function sendToDevice(kind: string, token: string, notification: Notificat
 
 /** Takes the place of sending a Discord message. */
 export async function sendNotification(ownerId: number, message: string): Promise<void> {
-  const { rows: [notification] } = await pool.query<Notification>(
-    `INSERT INTO reminders_app.notifications (owner_id, time, message) VALUES ($1, $2, $3)
-     RETURNING id, time, message`, [ownerId, Math.floor(Date.now() / 1000), message]);
+  const content = { time: Math.floor(Date.now() / 1000), message };
+  const { rows: [{ id }] } = await pool.query(
+    'INSERT INTO reminders_app.notifications (owner_id, data) VALUES ($1, $2) RETURNING id',
+    [ownerId, seal(content)]);
+  const notification: Notification = { id, ...content };
   emit(ownerId, 'fired', notification);
   const { rows: devices } = await pool.query<{ token: string, kind: string }>(
     `SELECT d.token, d.kind FROM reminders_app.devices d

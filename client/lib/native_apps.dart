@@ -10,6 +10,47 @@ String? get webServer => null;
 Future<String?> loadStore() => _channel.invokeMethod<String>('load');
 Future<void> saveStore(String text) => _channel.invokeMethod('save', text);
 
+/// The two keys that a password stands for: one to log in with, and one that
+/// encrypts the key of the messages and never leaves the device.
+Future<({String login, String wrap})> derive(
+  String username,
+  String password,
+) async {
+  final keys = await _channel.invokeMapMethod<String, String>('derive', {
+    'username': username,
+    'password': password,
+  });
+  return (login: keys!['login']!, wrap: keys['wrap']!);
+}
+
+/// Makes the key of the messages for a new account, encrypted with [wrapKey].
+Future<String> newWrappedKey(String wrapKey) async =>
+    (await _channel.invokeMethod<String>('newWrappedKey', wrapKey))!;
+
+/// Encrypts the key of the messages with another password's key.
+Future<String> rewrap(String oldKey, String newKey, String wrapped) async =>
+    (await _channel.invokeMethod<String>('rewrap', {
+      'oldKey': oldKey,
+      'newKey': newKey,
+      'wrapped': wrapped,
+    }))!;
+
+/// Decrypts the key of the messages and keeps it on this device.
+Future<void> unlock(String wrapKey, String wrapped) =>
+    _channel.invokeMethod('unlock', {'wrapKey': wrapKey, 'wrapped': wrapped});
+
+Future<void> forget() => _channel.invokeMethod('forget');
+Future<bool> hasKey() async =>
+    await _channel.invokeMethod<bool>('hasKey') ?? false;
+
+/// Encrypts a message.
+Future<String> seal(String text) async =>
+    (await _channel.invokeMethod<String>('seal', text))!;
+
+/// Decrypts messages. Gives null for those that can't be.
+Future<List<String?>> open(List<String> sealed) async =>
+    (await _channel.invokeListMethod<String?>('open', sealed))!;
+
 Future<void> notify(int id, String title, String body) =>
     _channel.invokeMethod('notify', {'id': id, 'title': title, 'body': body});
 

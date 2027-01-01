@@ -57,12 +57,12 @@ void Fill(wchar_t (&to)[N], std::wstring text) {
   ::wcscpy_s(to, text.c_str());
 }
 
-std::filesystem::path StorePath() {
+std::filesystem::path SecretPath(const wchar_t* name) {
   PWSTR folder = nullptr;
   std::filesystem::path path;
   if (SUCCEEDED(::SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr,
                                        &folder))) {
-    path = std::filesystem::path(folder) / L"Reminders" / L"login.dat";
+    path = std::filesystem::path(folder) / L"Reminders" / name;
   }
   ::CoTaskMemFree(folder);
   return path;
@@ -151,8 +151,8 @@ std::optional<Tray::Action> Tray::Handle(UINT message, WPARAM wparam,
   return Action::kNone;
 }
 
-std::optional<std::string> LoadStore() {
-  std::ifstream file(StorePath(), std::ios::binary);
+std::optional<std::string> LoadSecret(const wchar_t* name) {
+  std::ifstream file(SecretPath(name), std::ios::binary);
   if (!file) return std::nullopt;
   std::string bytes((std::istreambuf_iterator<char>(file)), {});
   DATA_BLOB in = {static_cast<DWORD>(bytes.size()),
@@ -168,7 +168,7 @@ std::optional<std::string> LoadStore() {
   return text;
 }
 
-bool SaveStore(const std::string& text) {
+bool SaveSecret(const wchar_t* name, const std::string& text) {
   DATA_BLOB in = {static_cast<DWORD>(text.size()),
                   reinterpret_cast<BYTE*>(const_cast<char*>(text.data()))};
   DATA_BLOB out = {};
@@ -176,7 +176,7 @@ bool SaveStore(const std::string& text) {
                           CRYPTPROTECT_UI_FORBIDDEN, &out)) {
     return false;
   }
-  std::filesystem::path path = StorePath(), part = path;
+  std::filesystem::path path = SecretPath(name), part = path;
   part += L".new";
   std::error_code error;
   std::filesystem::create_directories(path.parent_path(), error);
@@ -190,4 +190,9 @@ bool SaveStore(const std::string& text) {
   ::LocalFree(out.pbData);
   return ok && ::MoveFileExW(part.c_str(), path.c_str(),
                              MOVEFILE_REPLACE_EXISTING);
+}
+
+void DeleteSecret(const wchar_t* name) {
+  std::error_code error;
+  std::filesystem::remove(SecretPath(name), error);
 }

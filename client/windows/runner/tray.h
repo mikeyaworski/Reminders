@@ -31,7 +31,9 @@ class Tray {
 };
 
 // Keeps text in the user's profile, encrypted so that only they can read it.
-std::optional<std::string> LoadStore();
-bool SaveStore(const std::string& text);
+// |name| is the file's name.
+std::optional<std::string> LoadSecret(const wchar_t* name);
+bool SaveSecret(const wchar_t* name, const std::string& text);
+void DeleteSecret(const wchar_t* name);
 
 #endif  // RUNNER_TRAY_H_

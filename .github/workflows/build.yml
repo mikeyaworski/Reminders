@@ -82,7 +82,7 @@ jobs:
           path: client/reminders.zip
 
   # Only for releases, as it needs the signing key. For your own phone, build it
-  # on your computer; see README.md.
+  # on your computer; see docs/6-apps.md.
   android:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
@@ -103,7 +103,7 @@ jobs:
         env:
           KEY: ${{ secrets.ANDROID_KEY }}
         run: |
-          [ -n "$KEY" ] || { echo "Add the secrets ANDROID_KEY and ANDROID_KEY_PASSWORD; see README.md"; exit 1; }
+          [ -n "$KEY" ] || { echo "Add the secrets ANDROID_KEY and ANDROID_KEY_PASSWORD; see docs/development.md"; exit 1; }
           echo "$KEY" | base64 -di > "$RUNNER_TEMP/release.jks"
           echo "ANDROID_KEY_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
       - name: Build

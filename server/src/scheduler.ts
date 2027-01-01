@@ -1,9 +1,11 @@
 // Adapted from src/jobs/reminders.ts of Utility-Discord-Bot. It behaves the
-// same, apart from where the message goes.
+// same, apart from where the message goes. Messages are encrypted, and sent as
+// they are.
 import { CronJob } from 'cron';
 import { pool } from './db.ts';
 import { emit } from './events.ts';
 import { sendNotification } from './push.ts';
+import { open } from './vault.ts';
 
 export const MIN_REMINDER_INTERVAL = 5;
 
@@ -16,8 +18,12 @@ export type Reminder = {
   max_occurrences: number | null,
   /** In seconds */
   interval: number | null,
+  /** Encrypted by the device */
   message: string,
 };
+
+export const readReminder = ({ id, owner_id, data }: { id: string, owner_id: number, data: string }): Reminder =>
+  ({ id, owner_id, ...open(data) });
 
 const timeouts: { [reminderId: string]: { job: CronJob, date: Date } } = {};
 
@@ -136,6 +142,6 @@ export function setReminder(reminder: Reminder): void {
 }
 
 export async function loadReminders(): Promise<void> {
-  const { rows } = await pool.query<Reminder>('SELECT * FROM reminders_app.reminders');
-  rows.forEach(reminder => setReminder(reminder));
+  const { rows } = await pool.query('SELECT * FROM reminders_app.reminders');
+  rows.forEach(row => setReminder(readReminder(row)));
 }

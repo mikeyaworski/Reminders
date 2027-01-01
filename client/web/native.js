@@ -3,6 +3,19 @@ window.reminders = {
   load: () => localStorage.getItem('reminders'),
   save: text => localStorage.setItem('reminders', text),
 
+  // Through JSON, as Dart can't easily read JavaScript's objects.
+  async derive(username, password) {
+    if (!crypto.subtle) throw new Error('needs HTTPS');
+    return JSON.stringify(await box.derive(username, password));
+  },
+  newWrappedKey: box.newWrappedKey,
+  rewrap: box.rewrap,
+  unlock: box.unlock,
+  forget: box.forget,
+  hasKey: box.hasKey,
+  seal: box.seal,
+  open: async list => JSON.stringify(await box.open(JSON.parse(list))),
+
   // Returns the subscription, or why there is none.
   async subscribe(key, ask) {
     if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {

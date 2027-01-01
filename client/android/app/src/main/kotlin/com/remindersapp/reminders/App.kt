@@ -17,6 +17,11 @@ private val FIREBASE_KEYS = listOf("projectId", "senderId", "appId", "apiKey")
 class App : Application() {
     val store by lazy { getSharedPreferences("reminders", Context.MODE_PRIVATE)!! }
 
+    /** The key of the messages, once logged in. */
+    var messageKey: String?
+        get() = store.getString("messageKey", null)
+        set(key) = store.edit().putString("messageKey", key).apply()
+
     override fun onCreate() {
         super.onCreate()
         val channel = NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH)

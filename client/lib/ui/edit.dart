@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
@@ -78,6 +80,9 @@ class _EditDialogState extends State<EditDialog> {
     final interval = _repeat ? every * _units[_unit]! : null;
     if (_message.text.trim().isEmpty) {
       error = 'Enter a message.';
+    } else if (utf8.encode(_message.text).length > 2000) {
+      // Encrypted, it has to fit into a push notification.
+      error = 'The message is too long.';
     } else if (times.isEmpty || times.contains(null)) {
       error = 'Enter a time, such as "20 min", "6:30 pm" or "tomorrow 9:00".';
     } else if (!_repeat && times.any((t) => t!.isBefore(now))) {
@@ -98,7 +103,7 @@ class _EditDialogState extends State<EditDialog> {
     try {
       for (final time in times) {
         await widget.app.put({
-          'message': _message.text,
+          'message': _message.text.trim(),
           'time': toEpoch(time!),
           'interval': interval,
           'end_time': _repeat && _end == _End.date ? toEpoch(end!) : null,

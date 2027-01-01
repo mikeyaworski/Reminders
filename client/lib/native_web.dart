@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:js_interop';
 
 // See web/native.js.
@@ -5,6 +6,26 @@ import 'dart:js_interop';
 external String? _load();
 @JS('reminders.save')
 external void _save(String text);
+@JS('reminders.derive')
+external JSPromise<JSString> _derive(String username, String password);
+@JS('reminders.newWrappedKey')
+external JSPromise<JSString> _newWrappedKey(String wrapKey);
+@JS('reminders.rewrap')
+external JSPromise<JSString> _rewrap(
+  String oldKey,
+  String newKey,
+  String wrapped,
+);
+@JS('reminders.unlock')
+external JSPromise<JSAny?> _unlock(String wrapKey, String wrapped);
+@JS('reminders.forget')
+external JSPromise<JSAny?> _forget();
+@JS('reminders.hasKey')
+external JSPromise<JSBoolean> _hasKey();
+@JS('reminders.seal')
+external JSPromise<JSString> _seal(String text);
+@JS('reminders.open')
+external JSPromise<JSString> _open(String list);
 @JS('reminders.subscribe')
 external JSPromise<JSString> _subscribe(String key, bool ask);
 
@@ -12,6 +33,27 @@ String? get webServer => Uri.base.origin;
 
 Future<String?> loadStore() async => _load();
 Future<void> saveStore(String text) async => _save(text);
+
+Future<({String login, String wrap})> derive(
+  String username,
+  String password,
+) async {
+  final keys = jsonDecode((await _derive(username, password).toDart).toDart);
+  return (login: keys['login'] as String, wrap: keys['wrap'] as String);
+}
+
+Future<String> newWrappedKey(String wrapKey) async =>
+    (await _newWrappedKey(wrapKey).toDart).toDart;
+Future<String> rewrap(String oldKey, String newKey, String wrapped) async =>
+    (await _rewrap(oldKey, newKey, wrapped).toDart).toDart;
+Future<void> unlock(String wrapKey, String wrapped) =>
+    _unlock(wrapKey, wrapped).toDart;
+Future<void> forget() => _forget().toDart;
+Future<bool> hasKey() async => (await _hasKey().toDart).toDart;
+Future<String> seal(String text) async => (await _seal(text).toDart).toDart;
+Future<List<String?>> open(List<String> sealed) async =>
+    (jsonDecode((await _open(jsonEncode(sealed)).toDart).toDart) as List)
+        .cast();
 
 /// Browsers only show notifications that were pushed.
 Future<void> notify(int id, String title, String body) async {}

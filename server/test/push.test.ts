@@ -34,7 +34,7 @@ test('pushes to phones and browsers, and forgets the ones that are gone', async 
     endpoint: 'https://push.example/abc',
     keys: { p256dh: ecdh.generateKeys('base64url'), auth: randomBytes(16).toString('base64url') },
   });
-  const user = `INSERT INTO reminders_app.users (username, password_hash) VALUES ('p', '') RETURNING id`;
+  const user = `INSERT INTO reminders_app.users (username, login_hash, wrapped_key) VALUES ('p', '', '') RETURNING id`;
   const { rows: [{ id }] } = await pool.query(user);
   const { rows: [session] } = await pool.query(
     `INSERT INTO reminders_app.sessions (user_id, token_hash) VALUES ($1, 'p') RETURNING id`, [id]);

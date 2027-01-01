@@ -7,14 +7,14 @@ import 'package:http/http.dart' as http;
 int toEpoch(DateTime t) => t.millisecondsSinceEpoch ~/ 1000;
 DateTime fromEpoch(int s) => DateTime.fromMillisecondsSinceEpoch(s * 1000);
 
+/// The server only has messages encrypted, so they come separately.
 class Reminder {
   final String id, message;
   final int time;
   final int? nextTime, endTime, maxOccurrences, interval;
 
-  Reminder.fromJson(Map<String, dynamic> j)
+  Reminder.fromJson(Map<String, dynamic> j, this.message)
     : id = j['id'],
-      message = j['message'],
       time = j['time'],
       nextTime = j['next_time'],
       endTime = j['end_time'],
@@ -34,10 +34,9 @@ class Reminder {
 class Fired {
   final int id, time;
   final String message;
-  Fired.fromJson(Map<String, dynamic> j)
+  Fired.fromJson(Map<String, dynamic> j, this.message)
     : id = j['id'],
-      time = j['time'],
-      message = j['message'];
+      time = j['time'];
 }
 
 class ApiException implements Exception {

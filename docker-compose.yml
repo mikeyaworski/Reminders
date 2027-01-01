@@ -15,6 +15,8 @@ services:
     env_file: server/.env
     environment:
       DATABASE_URL: postgresql://reminders:reminders@db:5432/reminders
+      # Protects nothing here, and must not be used in production.
+      DATA_KEY: bG9jYWwgZGV2ZWxvcG1lbnQga2V5LCBub3Qgc2VjcmU=
     ports:
       - "127.0.0.1:4000:4000"
     depends_on:
@@ -45,6 +47,7 @@ services:
     init: true
     environment:
       TEST_DATABASE_URL: postgresql://reminders:reminders@test-db:5432/reminders
+      DATA_KEY: bG9jYWwgZGV2ZWxvcG1lbnQga2V5LCBub3Qgc2VjcmU=
     depends_on:
       test-db:
         condition: service_healthy

@@ -1,9 +1,8 @@
-# Production, with the database at Supabase:
-# docker compose -f docker-compose.prod.yml up -d --build
-# Put a reverse proxy with HTTPS in front of it.
+# Production; see docs/3-server.md. The database is elsewhere.
 name: reminders-prod
 services:
   server:
+    container_name: reminders
     build:
       context: .
       dockerfile: server/Dockerfile

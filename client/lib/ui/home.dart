@@ -8,6 +8,7 @@ import '../app_model.dart';
 import '../times.dart';
 import 'edit.dart';
 import 'format.dart';
+import 'password.dart';
 import 'theme.dart';
 
 class Home extends StatefulWidget {
@@ -100,10 +101,24 @@ class _HomeState extends State<Home> {
                     style: TextStyle(color: Grays.faint),
                   ),
                 ),
-              IconButton(
-                tooltip: 'Log out',
-                icon: const Icon(Icons.logout_rounded),
-                onPressed: () => _try(app.logout),
+              PopupMenuButton<VoidCallback>(
+                tooltip: 'Account',
+                icon: const Icon(Icons.account_circle_outlined),
+                onSelected: (action) => action(),
+                itemBuilder: (_) => [
+                  PopupMenuItem(enabled: false, child: Text(app.username)),
+                  PopupMenuItem(
+                    value: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => PasswordDialog(app: app),
+                    ),
+                    child: const Text('Change password'),
+                  ),
+                  PopupMenuItem(
+                    value: () => _try(app.logout),
+                    child: const Text('Log out'),
+                  ),
+                ],
               ),
               const SizedBox(width: 8),
             ],
@@ -144,7 +159,7 @@ class _HomeState extends State<Home> {
                       children: [for (final r in app.reminders) _upcoming(r)],
                     ),
                     _List(
-                      empty: app.online ? 'Nothing in the last 30 days' : '',
+                      empty: app.online ? 'Nothing yet' : '',
                       children: [
                         for (final f in app.history)
                           ListTile(

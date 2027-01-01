@@ -4,6 +4,19 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../app_model.dart';
 
+const passwordAdvice =
+    'Your password encrypts your reminders, and nobody can reset it. If you '
+    "forget it, they're lost. Keep it in a password manager.";
+
+/// What is wrong with a new password, if anything. Long ones matter here, as
+/// they are all that protects the reminders in a stolen database.
+String? newPasswordProblem(String password, String again) =>
+    password.length < 12
+    ? 'Use a password of at least 12 characters.'
+    : password != again
+    ? "The passwords aren't the same."
+    : null;
+
 class LoginPage extends StatefulWidget {
   final AppModel app;
   const LoginPage({super.key, required this.app});
@@ -13,8 +26,10 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> {
   late final _server = TextEditingController(text: widget.app.server);
-  final _username = TextEditingController(),
-      _password = TextEditingController();
+  late final _username = TextEditingController(text: widget.app.username);
+  final _password = TextEditingController(), _again = TextEditingController();
+  final _invite = TextEditingController();
+  bool _new = false;
   String? _error;
   bool _busy = false;
 
@@ -23,21 +38,31 @@ class _LoginPageState extends State<LoginPage> {
     _server.dispose();
     _username.dispose();
     _password.dispose();
+    _again.dispose();
+    _invite.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     if (_busy) return;
+    final problem = _new
+        ? newPasswordProblem(_password.text, _again.text)
+        : null;
+    if (problem != null) return setState(() => _error = problem);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await widget.app.login(
-        _server.text,
-        _username.text.trim(),
-        _password.text,
-      );
+      final app = widget.app;
+      await (_new
+          ? app.signUp(
+              _server.text,
+              _invite.text,
+              _username.text,
+              _password.text,
+            )
+          : app.login(_server.text, _username.text, _password.text));
     } on ApiException catch (e) {
       _error = e.message;
     }
@@ -72,6 +97,16 @@ class _LoginPageState extends State<LoginPage> {
                       hintText: 'reminders.example.com',
                     ),
                   ),
+                if (_new)
+                  TextField(
+                    controller: _invite,
+                    autocorrect: false,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      labelText: 'Invite code',
+                      helperText: 'From whoever runs the server',
+                    ),
+                  ),
                 TextField(
                   controller: _username,
                   autocorrect: false,
@@ -82,10 +117,25 @@ class _LoginPageState extends State<LoginPage> {
                 TextField(
                   controller: _password,
                   obscureText: true,
-                  autofillHints: const [AutofillHints.password],
-                  onSubmitted: (_) => _submit(),
+                  autofillHints: [
+                    _new ? AutofillHints.newPassword : AutofillHints.password,
+                  ],
+                  textInputAction: _new ? TextInputAction.next : null,
+                  onSubmitted: _new ? null : (_) => _submit(),
                   decoration: const InputDecoration(labelText: 'Password'),
                 ),
+                if (_new) ...[
+                  TextField(
+                    controller: _again,
+                    obscureText: true,
+                    autofillHints: const [AutofillHints.newPassword],
+                    onSubmitted: (_) => _submit(),
+                    decoration: const InputDecoration(
+                      labelText: 'Password again',
+                    ),
+                  ),
+                  const Text(passwordAdvice),
+                ],
                 if (_error != null)
                   Text(
                     _error!,
@@ -95,9 +145,20 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                 FilledButton(
                   onPressed: _busy ? null : _submit,
-                  child: const Padding(
-                    padding: EdgeInsets.all(10),
-                    child: Text('Log in'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Text(_new ? 'Create account' : 'Log in'),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() {
+                          _new = !_new;
+                          _error = null;
+                        }),
+                  child: Text(
+                    _new ? 'I already have an account' : 'Create an account',
                   ),
                 ),
               ],

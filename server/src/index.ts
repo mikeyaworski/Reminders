@@ -1,13 +1,14 @@
 import express, { type Request, type Response } from 'express';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { login, logout, requireAuth } from './auth.ts';
+import { changePassword, getAccount, login, logout, requireAuth, signUp } from './auth.ts';
 import { migrate, pool } from './db.ts';
-import { disconnect, emit, streamEvents } from './events.ts';
+import { disconnect, emit, readNotification, streamEvents } from './events.ts';
 import { pushConfig, setUpPush } from './push.ts';
 import {
-  getNextInvocation, loadReminders, MIN_REMINDER_INTERVAL, setReminder, stopReminder, type Reminder,
+  getNextInvocation, loadReminders, MIN_REMINDER_INTERVAL, readReminder, setReminder, stopReminder, type Reminder,
 } from './scheduler.ts';
+import { seal } from './vault.ts';
 
 const app = express();
 app.disable('x-powered-by');
@@ -36,13 +37,17 @@ app.use('/api', (_req, res, next) => {
 
 api.get('/health', (_req, res) => void res.json({ status: 'ok' }));
 api.post('/login', login);
+api.post('/signup', signUp);
 api.use(requireAuth);
 
 api.post('/logout', async (req, res) => {
   await logout(req, res);
   disconnect(res.locals.session.id);
 });
-api.get('/me', (_req, res) => void res.json({ username: res.locals.session.username }));
+api.get('/me', getAccount);
+api.post('/password', async (req, res) => {
+  for (const id of await changePassword(req, res)) disconnect(id);
+});
 api.get('/events', streamEvents);
 
 type Fields = Omit<Reminder, 'id' | 'owner_id'>;
@@ -52,24 +57,27 @@ function parseReminder(body: any): string | Fields {
   const { time, end_time = null, max_occurrences = null, interval = null, message } = body ?? {};
   const isInt = (n: unknown, min: number, max: number) => Number.isInteger(n) && n as number >= min && n as number <= max;
   const MAX_TIME = 1e11;
-  if (typeof message !== 'string' || !message.trim()) return 'Enter a message.';
-  if (message.length > 1024) return 'The message must be 1024 characters or less.';
+  // Encrypted: a nonce, the text and a tag, as Base64. Push services take no more
+  // than 4 KB.
+  if (typeof message !== 'string' || !/^[A-Za-z0-9+/]{38,2800}={0,2}$/.test(message)) {
+    return 'The message is missing, too long or not encrypted.';
+  }
   if (!isInt(time, 0, MAX_TIME)) return 'That time is not valid.';
   if (interval !== null && !isInt(interval, MIN_REMINDER_INTERVAL, 1e10)) {
     return `The interval must be at least ${MIN_REMINDER_INTERVAL} seconds.`;
   }
   if (end_time !== null && !isInt(end_time, time, MAX_TIME)) return 'The end must be later than the first time.';
   if (max_occurrences !== null && !isInt(max_occurrences, 1, 1e9)) return 'The number of times must be at least 1.';
-  return { time, end_time, max_occurrences, interval, message: message.trim() };
+  return { time, end_time, max_occurrences, interval, message };
 }
 
 const toResponse = ({ owner_id, ...reminder }: Reminder) =>
   ({ ...reminder, next_time: getNextInvocation(reminder.id) });
 
 api.get('/reminders', async (_req, res) => {
-  const { rows } = await pool.query<Reminder>(
+  const { rows } = await pool.query(
     'SELECT * FROM reminders_app.reminders WHERE owner_id = $1', [res.locals.session.user_id]);
-  res.json(rows.map(toResponse));
+  res.json(rows.map(row => toResponse(readReminder(row))));
 });
 
 async function save(req: Request<{ id?: string }>, res: Response) {
@@ -78,19 +86,17 @@ async function save(req: Request<{ id?: string }>, res: Response) {
     res.status(400).json({ error: fields });
     return;
   }
-  const { time, end_time, max_occurrences, interval, message } = fields;
-  const values = [res.locals.session.user_id, time, end_time, max_occurrences, interval, message];
-  const { rows: [reminder] } = req.params.id
-    ? await pool.query<Reminder>(
-      `UPDATE reminders_app.reminders SET time = $2, end_time = $3, max_occurrences = $4, interval = $5, message = $6
-       WHERE owner_id = $1 AND id = $7 RETURNING *`, [...values, req.params.id])
-    : await pool.query<Reminder>(
-      `INSERT INTO reminders_app.reminders (owner_id, time, end_time, max_occurrences, interval, message)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`, values);
-  if (!reminder) {
+  const values = [res.locals.session.user_id, seal(fields)];
+  const { rows: [row] } = req.params.id
+    ? await pool.query(
+      'UPDATE reminders_app.reminders SET data = $2 WHERE owner_id = $1 AND id = $3 RETURNING *',
+      [...values, req.params.id])
+    : await pool.query('INSERT INTO reminders_app.reminders (owner_id, data) VALUES ($1, $2) RETURNING *', values);
+  if (!row) {
     res.status(404).json({ error: 'That reminder no longer exists.' });
     return;
   }
+  const reminder = readReminder(row);
   setReminder(reminder);
   emit(reminder.owner_id, 'changed');
   res.json(toResponse(reminder));
@@ -103,7 +109,7 @@ api.param('id', (_req, res, next, id) => {
 api.post('/reminders', save);
 api.put('/reminders/:id', save);
 api.delete('/reminders/:id', async (req, res) => {
-  const { rows: [deleted] } = await pool.query<Reminder>(
+  const { rows: [deleted] } = await pool.query(
     'DELETE FROM reminders_app.reminders WHERE id = $1 AND owner_id = $2 RETURNING *',
     [req.params.id, res.locals.session.user_id]);
   if (deleted) {
@@ -115,9 +121,9 @@ api.delete('/reminders/:id', async (req, res) => {
 
 api.get('/notifications', async (_req, res) => {
   const { rows } = await pool.query(
-    `SELECT id, time, message FROM reminders_app.notifications
+    `SELECT id, data FROM reminders_app.notifications
      WHERE owner_id = $1 ORDER BY id DESC LIMIT 100`, [res.locals.session.user_id]);
-  res.json(rows);
+  res.json(rows.map(readNotification));
 });
 
 api.get('/push', (_req, res) => void res.json(pushConfig));
@@ -160,7 +166,11 @@ app.use((err: any, _req: Request, res: Response, next: (err: unknown) => void) =
 });
 
 async function cleanUp() {
-  await pool.query(`DELETE FROM reminders_app.notifications WHERE time < extract(epoch FROM now()) - 30 * 86400`);
+  // Keeps the last 100 of everyone; the database doesn't know how old they are.
+  await pool.query(`DELETE FROM reminders_app.notifications n USING (
+    SELECT id, row_number() OVER (PARTITION BY owner_id ORDER BY id DESC) AS place FROM reminders_app.notifications
+  ) ranked WHERE ranked.id = n.id AND place > 100`);
+  await pool.query(`DELETE FROM reminders_app.invites WHERE created < now() - interval '7 days'`);
   await pool.query(`DELETE FROM reminders_app.sessions WHERE last_used < now() - interval '1 year'`);
 }
 
