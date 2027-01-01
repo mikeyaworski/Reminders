@@ -8,7 +8,7 @@
 PRODUCT_NAME = reminders
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.remindersapp.reminders
+PRODUCT_BUNDLE_IDENTIFIER = com.mikeyaworski.reminders
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = 

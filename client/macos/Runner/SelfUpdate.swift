@@ -9,7 +9,7 @@ import Cocoa
 }
 
 enum SelfUpdate {
-  static let service = "com.remindersapp.reminders.installer"
+  static let service = "com.mikeyaworski.reminders.installer"
 
   /// Replaces this app with the one in a disk image.
   static func install(_ image: String, _ done: @escaping (String?) -> Void) {
