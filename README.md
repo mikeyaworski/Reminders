@@ -64,19 +64,36 @@ encrypted.
 
 ## Production
 
-On the server, fill in `DATABASE_URL`, `DATABASE_CA` and `TRUST_PROXY` in
-`server/.env`, then:
+This uses what Utility-Discord-Bot already has: its VM, its Cloudflare tunnel and
+its Supabase project. The tables are made at the first start in their own schema
+`reminders_app`, which Supabase's public API doesn't show.
 
-    docker compose -f docker-compose.prod.yml up -d --build
+On the computer with this folder, copy `server/.env.example` to `server/.env.prod`
+and fill in `DATABASE_URL`, `DATABASE_CA`, `TRUST_PROXY=1` and the Firebase values.
+Then, for the first time and for every update, in PowerShell:
+
+    cd client; flutter build web --release --no-web-resources-cdn; cd ..
+    tar --exclude "server/.env*" -czf "$env:TEMP/reminders.tgz" docker-compose.prod.yml docker-compose.tunnel.yml server client/build/web
+    scp "$env:TEMP/reminders.tgz" <user>@<vm>:reminders.tgz
+    scp server/.env.prod <user>@<vm>:reminders.env
+
+On the VM:
+
+    mkdir -p reminders && tar -xzf reminders.tgz -C reminders && mv reminders.env reminders/server/.env
+    chmod 600 reminders/server/.env && cd reminders
+    docker compose -f docker-compose.prod.yml -f docker-compose.tunnel.yml up -d --build
+
+For the first time, also create your user:
+
     docker compose -f docker-compose.prod.yml run --rm server npm run set-password -- <username>
 
-It listens on `127.0.0.1:4000`. Put a reverse proxy with HTTPS in front, such as
-Caddy, or `tailscale serve --bg 4000` to keep it between your own devices. The apps
-refuse plain HTTP outside of private networks.
+In Cloudflare, add a route to the tunnel with the service `http://reminders:4000`.
 
-The tables are made at the first start, in their own schema `reminders_app`, which
-Supabase's public API doesn't show. Run only one copy of the server, or every
-reminder is sent twice.
+Without the tunnel, leave out `docker-compose.tunnel.yml`. The server listens on
+`127.0.0.1:4000`, for any reverse proxy with HTTPS, such as Caddy or
+`tailscale serve --bg 4000`. The apps refuse plain HTTP outside of private networks.
+
+Run only one copy of the server, or every reminder is sent twice.
 
 ## Packages
 

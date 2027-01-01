@@ -1,0 +1,13 @@
+# Used on top of docker-compose.prod.yml. Joins the network of
+# Utility-Discord-Bot, so that its Cloudflare tunnel can reach this server as
+# http://reminders:4000.
+services:
+  server:
+    networks:
+      default:
+      tunnel:
+        aliases: [reminders]
+networks:
+  tunnel:
+    external: true
+    name: ${TUNNEL_NETWORK:-deploy_app-network}
