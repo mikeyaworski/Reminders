@@ -77,7 +77,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('New reminder'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('10 min'));
+    await tester.enterText(find.widgetWithText(TextField, 'When'), '10 min');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(

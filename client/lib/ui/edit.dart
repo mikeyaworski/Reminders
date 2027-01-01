@@ -211,11 +211,11 @@ class _EditDialogState extends State<EditDialog> {
     return MergeSemantics(
       child: InkWell(
         mouseCursor: clickable,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(10),
         canRequestFocus: false,
         onTap: toggle,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 12,
@@ -294,24 +294,12 @@ class _EditDialogState extends State<EditDialog> {
               counterText: '',
             ),
           ),
-          _timeField(_time, _repeat ? 'First time' : 'When', _times()),
-          if (_old == null)
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final t in const [
-                  '10 min', '1 hour', 'tomorrow 9am', //
-                ])
-                  ActionChip(
-                    mouseCursor: clickable,
-                    label: Text(t),
-                    onPressed: () => setState(() => _time.text = t),
-                  ),
-              ],
-            ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: _timeField(_time, _repeat ? 'First time' : 'When', _times()),
+          ),
           SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+            contentPadding: const EdgeInsets.only(left: 8, right: 4),
             dense: true,
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             title: const Text('Repeat', style: _text),
