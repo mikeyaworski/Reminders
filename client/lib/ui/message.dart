@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../links.dart';
 import '../native.dart' as native;
 
-/// A reminder's message, to select text in and with links to click.
+/// A reminder's message or other text, to select text in and with links to click.
 class MessageText extends StatefulWidget {
   final String message;
   const MessageText(this.message, {super.key});

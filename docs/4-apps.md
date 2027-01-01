@@ -45,8 +45,9 @@ and wait for the notification.
 ## Updates
 
 The apps look for a new release twice a day and then show **Update available**.
-Nothing is downloaded until you click it. You stay logged in. Turn this off, or check
-right away, under **Account icon > Settings**. The website always is the newest version.
+Click it for the links to the release and the file. Nothing is downloaded until you
+click **Update** there. You stay logged in. Turn this off, or check right away, under
+**Account icon > Settings**. The website always is the newest version.
 
 This only works while the repository is public, as the apps can't log in to GitHub.
 
