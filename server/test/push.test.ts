@@ -15,7 +15,7 @@ process.env.FIREBASE_SERVICE_ACCOUNT = base64({
 process.env.GOOGLE_SERVICES = base64({
   project_info: { project_id: 'p', project_number: '12' },
   client: [{
-    client_info: { mobilesdk_app_id: 'app', android_client_info: { package_name: 'com.remindersapp.reminders' } },
+    client_info: { mobilesdk_app_id: 'app', android_client_info: { package_name: 'com.mikeyaworski.reminders' } },
     api_key: [{ current_key: 'key' }],
   }],
 });

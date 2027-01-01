@@ -1,4 +1,4 @@
-package com.remindersapp.reminders
+package com.mikeyaworski.reminders
 
 import android.Manifest
 import android.app.NotificationManager

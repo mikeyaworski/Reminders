@@ -1,4 +1,4 @@
-package com.remindersapp.reminders
+package com.mikeyaworski.reminders
 
 import android.util.Base64
 import java.security.GeneralSecurityException

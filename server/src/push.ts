@@ -10,7 +10,7 @@ const readJson = (base64: string | undefined) => base64 ? JSON.parse(Buffer.from
 
 const serviceAccount = readJson(process.env.FIREBASE_SERVICE_ACCOUNT);
 const googleServices = readJson(process.env.GOOGLE_SERVICES);
-const PACKAGE = 'com.remindersapp.reminders';
+const PACKAGE = 'com.mikeyaworski.reminders';
 
 /** What the Android app needs to register with Firebase. None of it is secret. */
 function getFirebaseOptions() {

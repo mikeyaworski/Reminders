@@ -47,7 +47,7 @@ Don't add Cloudflare Access to it; the apps can't get through its login page.
 Skip this without Android.
 
 1. Create a project at https://console.firebase.google.com. Turn Analytics off.
-2. Add an **Android** app with the package name `com.remindersapp.reminders`.
+2. Add an **Android** app with the package name `com.mikeyaworski.reminders`.
 3. Download `google-services.json`, and skip the steps after that.
 4. Under **Project settings > Service accounts**, choose **Generate new private
    key**. This file is a secret.

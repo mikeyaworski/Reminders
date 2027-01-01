@@ -8,7 +8,7 @@ plugins {
 val releaseKey: String? = System.getenv("ANDROID_KEY_FILE")
 
 android {
-    namespace = "com.remindersapp.reminders"
+    namespace = "com.mikeyaworski.reminders"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -19,7 +19,7 @@ android {
 
     defaultConfig {
         // Firebase and the server know the app by this name.
-        applicationId = "com.remindersapp.reminders"
+        applicationId = "com.mikeyaworski.reminders"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // The first with notification channels and PBKDF2 with SHA-256
