@@ -11,7 +11,8 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate, NSMenuD
   private var activity: NSObjectProtocol?
 
   override func applicationDidFinishLaunching(_ notification: Notification) {
-    super.applicationDidFinishLaunching(notification)
+    // Without a call to super: FlutterAppDelegate lacks this method, and the
+    // exception would skip everything below.
     UNUserNotificationCenter.current().delegate = self
     // Otherwise macOS slows the app down while its window is closed.
     activity = ProcessInfo.processInfo.beginActivity(
@@ -173,9 +174,11 @@ final class Notifier {
         DispatchQueue.main.async { done("Notifications are off in the system settings.") }
         return
       }
-      // Takes the place of an earlier one with the same name.
+      // Takes the place of an earlier one with the same name, maybe without a
+      // banner, so each test (0) gets its own.
+      let name = id == 0 ? UUID().uuidString : "reminder-\(id)"
       center.add(
-        UNNotificationRequest(identifier: "reminder-\(id)", content: content, trigger: nil)
+        UNNotificationRequest(identifier: name, content: content, trigger: nil)
       ) { error in
         DispatchQueue.main.async { done(error?.localizedDescription) }
       }
