@@ -18,6 +18,12 @@ List<({String text, Uri? link})> findLinks(String message) {
   return parts;
 }
 
+/// The link in a message, if there is exactly one. Links.kt does the same.
+Uri? onlyLink(String message) {
+  final links = {for (final p in findLinks(message)) ?p.link};
+  return links.length == 1 ? links.first : null;
+}
+
 /// Leaves out what belongs to the sentence around the link.
 String _withoutEnd(String link) {
   while (true) {

@@ -82,8 +82,8 @@ unread reminders. Opening the app on any device marks new ones as read, on all d
 To keep one for later, choose **Mark as unread** under **Past**. It then stays unread
 until you mark it as read or delete it.
 
-On Android, notifications have a **Mark as read** button, which also works without
-internet and tells the server later. If the reminder has exactly one link, there is an
+On Android and Windows, notifications have a **Mark as read** button, which also works
+without internet and tells the server later. If the reminder has exactly one link, there is an
 **Open link** button too, which also marks it as read. Notifications with hidden text
 have no buttons.
 

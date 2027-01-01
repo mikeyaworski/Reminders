@@ -173,6 +173,9 @@ void FlutterWindow::SetUpChannel() {
       auto text = LoadSecret(kLoginFile);
       result->Success(text ? flutter::EncodableValue(*text)
                            : flutter::EncodableValue());
+      // The Dart side listens by now.
+      if (start_button_) HandleButton(*start_button_);
+      start_button_.reset();
     } else if (method == "save") {
       const auto* text = std::get_if<std::string>(call.arguments());
       if (text && SaveSecret(kLoginFile, *text)) {
@@ -183,11 +186,13 @@ void FlutterWindow::SetUpChannel() {
     } else if (method == "askPermission") {
       result->Success(flutter::EncodableValue(true));
     } else if (method == "notify") {
-      if (tray_->Notify(GetInt(call.arguments(), "id"),
-                        ToWide(GetText(call.arguments(), "title")),
-                        ToWide(GetText(call.arguments(), "body")),
-                        GetBool(call.arguments(), "sensitive"),
-                        GetBool(call.arguments(), "silent"))) {
+      if (tray_->Notify({GetInt(call.arguments(), "id"),
+                         ToWide(GetText(call.arguments(), "title")),
+                         ToWide(GetText(call.arguments(), "body")),
+                         GetBool(call.arguments(), "sensitive"),
+                         GetBool(call.arguments(), "silent"),
+                         GetBool(call.arguments(), "canRead"),
+                         GetBool(call.arguments(), "hasLink")})) {
         result->Success();
       } else {
         result->Error("notify", "Windows refused the notification.");
@@ -276,6 +281,19 @@ UINT FlutterWindow::ShowMessage() {
   return message;
 }
 
+UINT FlutterWindow::ButtonMessage() {
+  static const UINT message = ::RegisterWindowMessageW(L"RemindersButton");
+  return message;
+}
+
+void FlutterWindow::HandleButton(const Tray::Button& button) {
+  if (!channel_ || !tray_) return;
+  tray_->Remove(button.id);
+  channel_->InvokeMethod(
+      button.open_link ? "openedLink" : "read",
+      std::make_unique<flutter::EncodableValue>(button.id));
+}
+
 bool FlutterWindow::IsOpen() {
   return !tray_->locked() && ::GetForegroundWindow() == GetHandle() &&
          ::IsWindowVisible(GetHandle()) && !::IsIconic(GetHandle());
@@ -332,6 +350,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
   if (message == kOpenedMessage) {
     Opened();
+    return 0;
+  }
+  if (message == ButtonMessage()) {
+    HandleButton({wparam != 0, static_cast<int>(lparam)});
     return 0;
   }
   if (message == ShowMessage()) {

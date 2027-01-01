@@ -19,11 +19,28 @@ class Tray {
   // Shows the icon with this resource ID from now on.
   void SetIcon(int id);
 
-  // A later one with the same |id| takes the place of the first.
-  // Without the body while the screen is locked if |sensitive|. If |silent|, it
-  // only goes to the notification center.
-  bool Notify(int id, const std::wstring& title, const std::wstring& body,
-              bool sensitive, bool silent);
+  struct Notification {
+    // A later one with the same ID takes the place of the first.
+    int id;
+    std::wstring title, body;
+    // Without the body while the screen is locked.
+    bool sensitive;
+    // Only goes to the notification center.
+    bool silent;
+    // The buttons "Mark as read" and "Open link".
+    bool can_read, has_link;
+  };
+  bool Notify(const Notification& notification);
+
+  // Takes a notification out of the notification center.
+  void Remove(int id);
+
+  // What a button's link asks for, from the command line that Windows runs.
+  struct Button {
+    bool open_link;
+    int id;
+  };
+  static std::optional<Button> ParseButton(const std::wstring& command_line);
 
   // Whether the icon has a dot.
   void SetUnread(bool on);
@@ -39,8 +56,7 @@ class Tray {
 
  private:
   void Add();
-  bool Show(int id, const std::wstring& title, const std::wstring& body,
-            bool sound, bool popup);
+  bool Show(const Notification& notification, bool sound);
   void UpdateIcon();
   Action ShowMenu(int x, int y);
 
@@ -49,11 +65,6 @@ class Tray {
   HICON icon_;
   UINT taskbar_created_;
 
-  struct Notification {
-    int id;
-    std::wstring title, body;
-    bool silent;
-  };
   // Came while the screen was locked, and are shown in full afterwards.
   std::vector<Notification> hidden_;
   bool hide_text_ = false, locked_ = false, unread_ = false;

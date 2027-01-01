@@ -58,19 +58,24 @@ Future<List<String?>> open(List<String> sealed) async =>
     (await _channel.invokeListMethod<String?>('open', sealed))!;
 
 /// If [sensitive], the body is left out while the screen is locked. If [silent],
-/// there is no sound and no pop-up.
+/// there is no sound and no pop-up. Windows has buttons to mark it as read and to
+/// open its link; Android adds its own to what is pushed.
 Future<void> notify(
   int id,
   String title,
   String body, {
   bool sensitive = false,
   bool silent = false,
+  bool canRead = false,
+  bool hasLink = false,
 }) => _channel.invokeMethod('notify', {
   'id': id,
   'title': title,
   'body': body,
   'sensitive': sensitive,
   'silent': silent,
+  'canRead': canRead,
+  'hasLink': hasLink,
 });
 
 /// Whether the user has the app in front of them. The desktop apps ask the
@@ -79,11 +84,21 @@ Future<bool> isOpen() async => _android
     ? WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed
     : await _channel.invokeMethod<bool>('isOpen') ?? false;
 
-/// Calls back when the user opens the window or comes back to it.
-void onOpened(void Function() opened) =>
-    _channel.setMethodCallHandler((call) async {
-      if (call.method == 'opened') opened();
-    });
+/// Calls back when the user opens the window or comes back to it, and for the
+/// buttons of the notification with an ID.
+void listen({
+  required void Function() opened,
+  required void Function(int id, {required bool openLink}) button,
+}) => _channel.setMethodCallHandler((call) async {
+  switch (call.method) {
+    case 'opened':
+      opened();
+    case 'read':
+      button(call.arguments, openLink: false);
+    case 'openedLink':
+      button(call.arguments, openLink: true);
+  }
+});
 
 /// Shows a dot on the icon in the tray or menu bar.
 void showUnread(bool on) {

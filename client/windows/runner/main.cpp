@@ -3,8 +3,10 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <optional>
 
 #include "flutter_window.h"
+#include "tray.h"
 #include "utils.h"
 
 namespace {
@@ -12,8 +14,9 @@ namespace {
 constexpr wchar_t kTitle[] = L"Reminders";
 
 // Returns true if this is the only copy running. Otherwise shows the window of
-// the other one, which may be hidden in the tray.
-bool IsOnlyInstance(bool restarted) {
+// the other one, which may be hidden in the tray, or tells it about |button|.
+bool IsOnlyInstance(bool restarted,
+                    const std::optional<Tray::Button>& button) {
   // Held until the process ends.
   HANDLE mutex = ::CreateMutexW(nullptr, FALSE, L"Local\\RemindersInstance");
   if (!mutex) return true;
@@ -25,7 +28,12 @@ bool IsOnlyInstance(bool restarted) {
     DWORD process = 0;
     ::GetWindowThreadProcessId(window, &process);
     ::AllowSetForegroundWindow(process);
-    ::PostMessageW(window, FlutterWindow::ShowMessage(), 0, 0);
+    if (button) {
+      ::PostMessageW(window, FlutterWindow::ButtonMessage(), button->open_link,
+                     button->id);
+    } else {
+      ::PostMessageW(window, FlutterWindow::ShowMessage(), 0, 0);
+    }
   }
   return false;
 }
@@ -34,7 +42,10 @@ bool IsOnlyInstance(bool restarted) {
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
-  if (!IsOnlyInstance(::wcsstr(command_line, L"--restarted"))) return EXIT_SUCCESS;
+  const auto button = Tray::ParseButton(command_line);
+  if (!IsOnlyInstance(::wcsstr(command_line, L"--restarted"), button)) {
+    return EXIT_SUCCESS;
+  }
 
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
@@ -51,13 +62,15 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
 
-  bool hidden = std::find(command_line_arguments.begin(),
+  // A button only needs the app in the tray.
+  bool hidden = button || std::find(command_line_arguments.begin(),
                           command_line_arguments.end(),
                           "--hidden") != command_line_arguments.end();
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project, hidden);
+  if (button) window.StartWith(*button);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(820, 720);
   if (!window.Create(kTitle, origin, size)) {

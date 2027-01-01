@@ -19,6 +19,15 @@ void main() {
     expect(links('javascript:alert(1) file:///c: https:// www. a.b'), isEmpty);
   });
 
+  test('finds the only link', () {
+    expect(
+      '${onlyLink('see (http://c.d/e). Or http://c.d/e')}',
+      'http://c.d/e',
+    );
+    expect(onlyLink('https://a.b https://c.d'), null);
+    expect(onlyLink('none'), null);
+  });
+
   test('keeps all of the text', () {
     for (final s in ['', 'x', 'a https://b.c. d\nwww.e.f', 'https://... z']) {
       expect(findLinks(s).map((p) => p.text).join(), s);

@@ -22,6 +22,12 @@ class FlutterWindow : public Win32Window {
 
   // Sent by other copies of the app, to bring this one to the front.
   static UINT ShowMessage();
+  // Likewise, for a button of a notification: whether to open the link, and the
+  // notification's ID.
+  static UINT ButtonMessage();
+
+  // The button that started the app, if any. Call it before Create.
+  void StartWith(const Tray::Button& button) { start_button_ = button; }
 
  protected:
   // Win32Window:
@@ -51,6 +57,8 @@ class FlutterWindow : public Win32Window {
   bool IsOpen();
   // Tells the app that this may have become true.
   void Opened();
+  void HandleButton(const Tray::Button& button);
+  std::optional<Tray::Button> start_button_;
 
   std::unique_ptr<Tray> tray_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;

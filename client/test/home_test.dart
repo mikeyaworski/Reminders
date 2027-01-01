@@ -146,6 +146,28 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('handles the buttons of notifications', (tester) async {
+    final opened = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('reminders/native'),
+      (call) async {
+        if (call.method == 'openLink') opened.add(call.arguments);
+        return true;
+      },
+    );
+    final app = MarkingApp()
+      ..fetched = true
+      ..history = [
+        Fired.fromJson({'id': 2, 'time': 1}, 'Pay at https://a.b/c.'),
+        Fired.fromJson({'id': 1, 'time': 1}, 'https://d.e'),
+      ];
+    await app.onButton(1, openLink: false);
+    await app.onButton(2, openLink: true);
+    await app.onButton(3, openLink: true);
+    expect(opened, ['https://a.b/c']);
+    expect(app.marked, ['[1] false', '[2] false']);
+  });
+
   testWidgets('shows that it is loading, or why not', (tester) async {
     final app = AppModel();
     await show(tester, app);

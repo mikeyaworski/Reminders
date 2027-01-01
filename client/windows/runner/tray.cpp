@@ -52,7 +52,8 @@ void SetClassesValue(const std::wstring& key, const wchar_t* name,
 // Windows only tells a running program about clicks on a notification until
 // that moves to the notification center. Opening a link works from there too,
 // even after the app was quit. The link starts a second copy of the app, which
-// brings the first one to the front; see main.cpp. Its text is not used.
+// brings the first one to the front or tells it which button was clicked; see
+// main.cpp. Web pages can open these links too, so they must stay harmless.
 void RegisterForToasts() {
   const std::wstring program = ProgramPath(), id = kAppId;
   const auto icon =
@@ -62,7 +63,7 @@ void RegisterForToasts() {
   SetClassesValue(id, nullptr, L"URL:Reminders");
   SetClassesValue(id, L"URL Protocol", L"");
   SetClassesValue(id + L"\\shell\\open\\command", nullptr,
-                  L"\"" + program + L"\"");
+                  L"\"" + program + L"\" \"%1\"");
 }
 
 bool StartsWithWindows() {
@@ -95,26 +96,36 @@ void Fill(wchar_t (&to)[N], std::wstring text) {
   ::wcscpy_s(to, text.c_str());
 }
 
-bool ShowToast(int id, const std::wstring& title, const std::wstring& body,
-               bool sound, bool popup) {
+constexpr wchar_t kReadLink[] = L":read-", kOpenLink[] = L":link-";
+
+std::wstring ButtonXml(const wchar_t* text, const wchar_t* link, int id) {
+  return std::wstring(L"<action activationType='protocol' content='") + text +
+         L"' arguments='" + kAppId + link + std::to_wstring(id) + L"'/>";
+}
+
+bool ShowToast(const Tray::Notification& n, bool sound) {
   using namespace winrt::Windows::UI::Notifications;
   // Windows refuses notifications of more than 5 KB.
   wchar_t short_body[1000] = {};
-  Fill(short_body, body);
+  Fill(short_body, n.body);
+  std::wstring buttons;
+  if (n.can_read) buttons += ButtonXml(L"Mark as read", kReadLink, n.id);
+  if (n.has_link) buttons += ButtonXml(L"Open link", kOpenLink, n.id);
   try {
     winrt::Windows::Data::Xml::Dom::XmlDocument xml;
     xml.LoadXml(std::wstring(L"<toast activationType='protocol' launch='") +
                 kAppId +
                 L":open'><visual><binding template='ToastGeneric'><text/>"
-                L"<text/></binding></visual>" +
+                L"<text/></binding></visual><actions>" + buttons +
+                L"</actions>" +
                 (sound ? L"" : L"<audio silent='true'/>") + L"</toast>");
     auto texts = xml.GetElementsByTagName(L"text");
-    texts.Item(0).AppendChild(xml.CreateTextNode(title));
+    texts.Item(0).AppendChild(xml.CreateTextNode(n.title));
     texts.Item(1).AppendChild(xml.CreateTextNode(short_body));
     ToastNotification toast(xml);
-    toast.Tag(winrt::to_hstring(id));
+    toast.Tag(winrt::to_hstring(n.id));
     toast.Group(L"reminders");
-    toast.SuppressPopup(!popup);
+    toast.SuppressPopup(n.silent);
     ToastNotificationManager::CreateToastNotifier(kAppId).Show(toast);
     return true;
   } catch (const winrt::hresult_error&) {
@@ -254,28 +265,54 @@ void Tray::UpdateIcon() {
   icon_ = fresh;
 }
 
-bool Tray::Notify(int id, const std::wstring& title,
-                  const std::wstring& body, bool sensitive, bool silent) {
-  if (!locked_ || (!hide_text_ && !sensitive)) {
-    return Show(id, title, body, !silent, !silent);
+bool Tray::Notify(const Notification& notification) {
+  if (!locked_ || (!hide_text_ && !notification.sensitive)) {
+    return Show(notification, !notification.silent);
   }
-  hidden_.push_back({id, title, body, silent});
-  return Show(id, title, L"Unlock this computer to read it.", !silent, !silent);
+  hidden_.push_back(notification);
+  Notification blank = notification;
+  blank.body = L"Unlock this computer to read it.";
+  blank.can_read = blank.has_link = false;
+  return Show(blank, !notification.silent);
 }
 
-bool Tray::Show(int id, const std::wstring& title, const std::wstring& body,
-                bool sound, bool popup) {
-  if (ShowToast(id, title, body, sound, popup)) return true;
+void Tray::Remove(int id) {
+  hidden_.erase(std::remove_if(hidden_.begin(), hidden_.end(),
+                               [id](const auto& n) { return n.id == id; }),
+                hidden_.end());
+  try {
+    winrt::Windows::UI::Notifications::ToastNotificationManager::History()
+        .Remove(winrt::to_hstring(id), L"reminders", kAppId);
+  } catch (const winrt::hresult_error&) {
+    // It was gone already.
+  }
+}
+
+std::optional<Tray::Button> Tray::ParseButton(
+    const std::wstring& command_line) {
+  for (const bool open_link : {false, true}) {
+    const std::wstring start =
+        std::wstring(kAppId) + (open_link ? kOpenLink : kReadLink);
+    const size_t at = command_line.find(start);
+    if (at == std::wstring::npos) continue;
+    const int id = ::_wtoi(command_line.c_str() + at + start.size());
+    if (id > 0) return Button{open_link, id};
+  }
+  return std::nullopt;
+}
+
+bool Tray::Show(const Notification& notification, bool sound) {
+  if (ShowToast(notification, sound)) return true;
   // The dot has to do, as the old kind always pops up.
-  if (!popup) return true;
+  if (notification.silent) return true;
   // The old kind, which can only be clicked until it disappears.
   NOTIFYICONDATAW data = {sizeof(data)};
   data.hWnd = window_;
   data.uID = kIconId;
   data.uFlags = NIF_INFO;
   data.dwInfoFlags = NIIF_USER;
-  Fill(data.szInfoTitle, title);
-  Fill(data.szInfo, body);
+  Fill(data.szInfoTitle, notification.title);
+  Fill(data.szInfo, notification.body);
   return ::Shell_NotifyIconW(NIM_MODIFY, &data);
 }
 
@@ -310,9 +347,7 @@ std::optional<Tray::Action> Tray::Handle(UINT message, WPARAM wparam,
     if (wparam == WTS_SESSION_LOCK) locked_ = true;
     if (wparam == WTS_SESSION_UNLOCK) {
       locked_ = false;
-      for (const auto& n : hidden_) {
-        Show(n.id, n.title, n.body, false, !n.silent);
-      }
+      for (const auto& n : hidden_) Show(n, false);
       hidden_.clear();
     }
     return Action::kNone;

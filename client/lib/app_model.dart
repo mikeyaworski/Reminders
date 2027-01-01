@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'api.dart';
+import 'links.dart';
 import 'native.dart' as native;
 import 'ui/theme.dart';
 import 'updater.dart';
@@ -62,12 +63,15 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
   final _unseen = <Fired>[];
   Timer? _showUnseen;
 
+  /// Buttons of notifications that were clicked, but not dealt with yet.
+  final _clicked = <({int id, bool openLink})>[];
+
   static final _android =
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   Future<void> start() async {
     WidgetsBinding.instance.addObserver(this);
-    native.onOpened(_updateUnread);
+    native.listen(opened: _updateUnread, button: onButton);
     Map<String, dynamic> store = {};
     try {
       store = jsonDecode(await native.loadStore() ?? '{}');
@@ -266,6 +270,7 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     _token = _lastId = null;
     reminders = [];
     history = [];
+    _clicked.clear();
     signedIn = online = fetched = unreachable = _pushTried = _pushOn =
         canAskForPush = false;
     pushProblem = null;
@@ -366,6 +371,7 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
             f.message,
             sensitive: f.sensitive,
             silent: f.silent,
+            fired: f,
           );
         }
       }
@@ -378,12 +384,21 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     String body, {
     required bool sensitive,
     required bool silent,
+    Fired? fired,
   }) {
     if (kIsWeb) {
       showInApp?.call(body);
     } else {
       native
-          .notify(id, title, body, sensitive: sensitive, silent: silent)
+          .notify(
+            id,
+            title,
+            body,
+            sensitive: sensitive,
+            silent: silent,
+            canRead: fired != null,
+            hasLink: fired != null && onlyLink(fired.message) != null,
+          )
           .catchError((Object e) {
             showInApp?.call(body);
           });
@@ -408,6 +423,35 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     unreachable = false;
     notifyListeners();
     unawaited(_updateUnread());
+    unawaited(_handleClicked());
+  }
+
+  /// A button of a notification was clicked, which may also have started the app.
+  Future<void> onButton(int id, {required bool openLink}) {
+    _clicked.add((id: id, openLink: openLink));
+    return _handleClicked();
+  }
+
+  /// Waits for the list, and tries again with the next one if the server can't be
+  /// reached.
+  Future<void> _handleClicked() async {
+    if (!fetched) return;
+    final clicked = [..._clicked];
+    _clicked.clear();
+    for (final (:id, :openLink) in clicked) {
+      final fired = history.where((f) => f.id == id).firstOrNull;
+      if (fired == null) continue;
+      final link = openLink ? onlyLink(fired.message) : null;
+      if (link != null) await native.openLink('$link');
+      if (!fetched) return;
+      try {
+        await markPast({id}, unread: false);
+      } on ApiException catch (e) {
+        if (fetched && (e.status ?? 500) >= 500) {
+          _clicked.add((id: id, openLink: false));
+        }
+      }
+    }
   }
 
   /// New reminders count as read once the app is open, on all devices. Also keeps
