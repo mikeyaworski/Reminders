@@ -73,8 +73,8 @@ and fill in `DATABASE_URL`, `DATABASE_CA`, `TRUST_PROXY=1` and the Firebase valu
 Then, for the first time and for every update, in PowerShell:
 
     cd client; flutter build web --release --no-web-resources-cdn; cd ..
-    tar --exclude "server/.env*" -czf "$env:TEMP/reminders.tgz" docker-compose.prod.yml docker-compose.tunnel.yml server client/build/web
-    scp "$env:TEMP/reminders.tgz" <user>@<vm>:reminders.tgz
+    tar --exclude "server/.env*" -czf reminders.tgz docker-compose.prod.yml docker-compose.tunnel.yml server client/build/web
+    scp reminders.tgz <user>@<vm>:reminders.tgz
     scp server/.env.prod <user>@<vm>:reminders.env
 
 On the VM:
@@ -86,6 +86,8 @@ On the VM:
 For the first time, also create your user:
 
     docker compose -f docker-compose.prod.yml run --rm server npm run set-password -- <username>
+
+The same command adds more people, each with their own reminders, and resets passwords.
 
 In Cloudflare, add a route to the tunnel with the service `http://reminders:4000`.
 
