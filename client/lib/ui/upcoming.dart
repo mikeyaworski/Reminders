@@ -90,6 +90,22 @@ class _Card extends StatelessWidget {
   );
 }
 
+/// Says what is special about a reminder.
+class _Mark extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  const _Mark(this.tooltip, this.icon);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: Tooltip(
+      message: tooltip,
+      child: Icon(icon, size: 18, color: Grays.faint),
+    ),
+  );
+}
+
 class ReminderCard extends StatelessWidget {
   final Reminder reminder;
 
@@ -169,6 +185,10 @@ class ReminderCard extends StatelessWidget {
                 ),
               ),
             ),
+            if (r.sensitive)
+              const _Mark('Sensitive', Icons.lock_outline_rounded),
+            if (r.silent)
+              const _Mark('Silent', Icons.notifications_off_outlined),
             SmallButton(
               tooltip: 'Edit',
               icon: Icons.edit_outlined,

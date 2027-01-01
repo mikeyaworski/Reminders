@@ -38,7 +38,47 @@ Future<void> show(WidgetTester tester, AppModel app) => tester.pumpWidget(
   ),
 );
 
+class SavingApp extends AppModel {
+  final saved = <Map<String, dynamic>>[];
+  @override
+  Future<void> put(Map<String, dynamic> fields, {String? id}) async =>
+      saved.add(fields);
+}
+
 void main() {
+  testWidgets('saves whether a reminder is sensitive and silent', (
+    tester,
+  ) async {
+    final app = SavingApp()
+      ..online = true
+      ..fetched = true
+      ..reminders = [
+        Reminder.fromJson({
+          'id': '1',
+          'time': 4000000000,
+          'next_time': 4000000001,
+          'sensitive': true,
+        }, 'Secret'),
+      ];
+    await show(tester, app);
+    expect(find.byTooltip('Sensitive'), findsOne);
+    expect(find.byTooltip('Silent'), findsNothing);
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Silent'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New reminder'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('10 min'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(
+      [for (final f in app.saved) (f['sensitive'], f['silent'])],
+      [(true, true), (false, false)],
+    );
+  });
+
   testWidgets('searches, and deletes only what is selected', (tester) async {
     await show(tester, fakeApp());
     expect(find.text('Repeats'), findsOne);

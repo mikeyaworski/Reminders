@@ -18,8 +18,6 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate, NSMenuD
       options: .userInitiatedAllowingIdleSystemSleep, reason: "Waiting for reminders")
 
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    item.button?.image = NSImage(
-      systemSymbolName: "bell.fill", accessibilityDescription: "Reminders")
     let menu = NSMenu()
     menu.delegate = self
     menu.addItem(withTitle: "Open Reminders", action: #selector(open), keyEquivalent: "").target = self
@@ -33,6 +31,23 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate, NSMenuD
       withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
     item.menu = menu
     statusItem = item
+    showUnread(false)
+  }
+
+  /// Whether the bell in the menu bar has a dot.
+  private func showUnread(_ on: Bool) {
+    statusItem?.button?.image = NSImage(
+      systemSymbolName: on ? "bell.badge.fill" : "bell.fill",
+      accessibilityDescription: on ? "Reminders, with a new one" : "Reminders")
+  }
+
+  /// A silent reminder came, which nothing else draws attention to.
+  func markUnread() {
+    if !(NSApp.isActive && mainFlutterWindow?.isVisible == true) { showUnread(true) }
+  }
+
+  override func applicationDidBecomeActive(_ notification: Notification) {
+    if mainFlutterWindow?.isVisible == true { showUnread(false) }
   }
 
   func menuWillOpen(_ menu: NSMenu) {
@@ -57,6 +72,7 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate, NSMenuD
   @objc func open() {
     mainFlutterWindow?.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
+    showUnread(false)
   }
 
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -80,7 +96,8 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate, NSMenuD
     withCompletionHandler completionHandler:
       @escaping (UNNotificationPresentationOptions) -> Void
   ) {
-    completionHandler([.banner, .list, .sound])
+    let silent = notification.request.content.interruptionLevel == .passive
+    completionHandler(silent ? [.list] : [.banner, .list, .sound])
   }
 
   func userNotificationCenter(
@@ -92,14 +109,14 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate, NSMenuD
   }
 }
 
-/// Shows notifications, without their text while the screen is locked if the
-/// user wants that.
+/// Shows notifications, without their text while the screen is locked if they are
+/// sensitive or the user wants that for all.
 final class Notifier {
   static let shared = Notifier()
   var hidesText = false
   private var sawLock = false
   /// Came while the screen was locked, and are shown in full afterwards.
-  private var hidden: [(id: Int, title: String, body: String)] = []
+  private var hidden: [(id: Int, title: String, body: String, silent: Bool)] = []
 
   private init() {
     let center = DistributedNotificationCenter.default()
@@ -120,14 +137,21 @@ final class Notifier {
     sawLock = false
     let all = hidden
     hidden = []
-    for n in all { add(n.id, n.title, n.body, sound: nil) { _ in } }
+    for n in all { add(n.id, n.title, n.body, sound: nil, silent: n.silent) { _ in } }
   }
 
   /// Calls back with what went wrong, if anything.
-  func show(_ id: Int, title: String, body: String, _ done: @escaping (String?) -> Void) {
-    let hide = hidesText && isLocked
-    if hide { hidden.append((id, title, body)) }
-    add(id, title, hide ? "Unlock this Mac to read it." : body, sound: .default) { problem in
+  func show(
+    _ id: Int, title: String, body: String, sensitive: Bool, silent: Bool,
+    _ done: @escaping (String?) -> Void
+  ) {
+    let hide = (hidesText || sensitive) && isLocked
+    if hide { hidden.append((id, title, body, silent)) }
+    if silent { (NSApp.delegate as? AppDelegate)?.markUnread() }
+    add(
+      id, title, hide ? "Unlock this Mac to read it." : body, sound: silent ? nil : .default,
+      silent: silent
+    ) { problem in
       // The app then shows the reminder in its window, which may be closed.
       if problem != nil {
         NSApp.windows.first { $0 is MainFlutterWindow }?.orderFrontRegardless()
@@ -138,13 +162,15 @@ final class Notifier {
   }
 
   private func add(
-    _ id: Int, _ title: String, _ body: String, sound: UNNotificationSound?,
+    _ id: Int, _ title: String, _ body: String, sound: UNNotificationSound?, silent: Bool,
     _ done: @escaping (String?) -> Void
   ) {
     let content = UNMutableNotificationContent()
     content.title = title
     content.body = body
     content.sound = sound
+    // Only goes to the notification center.
+    if silent { content.interruptionLevel = .passive }
     let center = UNUserNotificationCenter.current()
     center.getNotificationSettings { settings in
       guard settings.authorizationStatus == .authorized

@@ -20,12 +20,17 @@ export type Reminder = {
   interval: number | null,
   /** Encrypted by the device */
   message: string,
+  /** Keeps the message off lock screens */
+  sensitive: boolean,
+  /** Notifies without a sound or a pop-up */
+  silent: boolean,
   /** Epoch time in seconds. Missing in reminders from before version 1.1. */
   created?: number,
 };
 
 export const readReminder = ({ id, owner_id, data }: { id: string, owner_id: number, data: string }): Reminder =>
-  ({ id, owner_id, ...open(data) });
+  // Older reminders have neither of the two flags.
+  ({ id, owner_id, sensitive: false, silent: false, ...open(data) });
 
 const timeouts: { [reminderId: string]: { job: CronJob, date: Date } } = {};
 
@@ -49,7 +54,7 @@ async function removeReminder({ id, owner_id }: Reminder): Promise<void> {
 const logError = (err: unknown) => console.error('A reminder failed:', err);
 
 async function handleReminder(reminder: Reminder, destroy: boolean) {
-  await sendNotification(reminder.owner_id, reminder.message);
+  await sendNotification(reminder.owner_id, reminder);
   if (destroy) {
     await removeReminder(reminder);
   }

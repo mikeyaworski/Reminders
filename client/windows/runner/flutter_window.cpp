@@ -40,6 +40,16 @@ int GetInt(const flutter::EncodableValue* args, const char* key) {
   return 0;
 }
 
+bool GetBool(const flutter::EncodableValue* args, const char* key) {
+  if (const auto* map = std::get_if<flutter::EncodableMap>(args)) {
+    auto it = map->find(flutter::EncodableValue(key));
+    if (it != map->end()) {
+      if (const auto* on = std::get_if<bool>(&it->second)) return *on;
+    }
+  }
+  return false;
+}
+
 // Ends the app; the tray uses WM_APP + 1.
 constexpr UINT kQuitMessage = WM_APP + 2;
 
@@ -173,7 +183,9 @@ void FlutterWindow::SetUpChannel() {
     } else if (method == "notify") {
       if (tray_->Notify(GetInt(call.arguments(), "id"),
                         ToWide(GetText(call.arguments(), "title")),
-                        ToWide(GetText(call.arguments(), "body")))) {
+                        ToWide(GetText(call.arguments(), "body")),
+                        GetBool(call.arguments(), "sensitive"),
+                        GetBool(call.arguments(), "silent"))) {
         result->Success();
       } else {
         result->Error("notify", "Windows refused the notification.");
@@ -260,6 +272,7 @@ void FlutterWindow::BringToFront() {
   hidden_ = false;
   ::ShowWindow(GetHandle(), ::IsIconic(GetHandle()) ? SW_RESTORE : SW_SHOW);
   ::SetForegroundWindow(GetHandle());
+  if (tray_) tray_->Seen();
 }
 
 void FlutterWindow::OnDestroy() {
@@ -309,7 +322,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       return 0;
     case WM_ACTIVATEAPP:
       // The user may have pinned the app in the meantime.
-      if (wparam) pinned_icons_.Refresh();
+      if (wparam) {
+        pinned_icons_.Refresh();
+        if (tray_) tray_->Seen();
+      }
+      break;
+    case WM_SIZE:
+      // Opened from the taskbar.
+      if (wparam != SIZE_MINIMIZED && tray_) tray_->Seen();
       break;
     case WM_GETMINMAXINFO: {
       double scale = ::GetDpiForWindow(hwnd) / 96.0;

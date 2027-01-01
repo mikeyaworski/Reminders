@@ -352,22 +352,38 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
           all.last.id,
           '${all.length} reminders while you were away',
           all.map((f) => f.message).join('\n'),
+          sensitive: all.any((f) => f.sensitive),
+          silent: all.every((f) => f.silent),
         );
       } else {
         for (final f in all) {
-          _show(f.id, 'Reminder', f.message);
+          _show(
+            f.id,
+            'Reminder',
+            f.message,
+            sensitive: f.sensitive,
+            silent: f.silent,
+          );
         }
       }
     });
   }
 
-  void _show(int id, String title, String body) {
+  void _show(
+    int id,
+    String title,
+    String body, {
+    required bool sensitive,
+    required bool silent,
+  }) {
     if (kIsWeb) {
       showInApp?.call(body);
     } else {
-      native.notify(id, title, body).catchError((Object e) {
-        showInApp?.call(body);
-      });
+      native
+          .notify(id, title, body, sensitive: sensitive, silent: silent)
+          .catchError((Object e) {
+            showInApp?.call(body);
+          });
     }
   }
 

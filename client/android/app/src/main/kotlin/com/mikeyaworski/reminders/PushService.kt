@@ -13,6 +13,9 @@ class PushService : FirebaseMessagingService() {
             "Reminder",
             app.messageKey?.let { Crypto.open(it, data["message"] ?: return) } ?: HIDDEN_TEXT,
             (data["time"]?.toLongOrNull() ?: return) * 1000,
+            // Missing if the server is older than the app.
+            sensitive = data["sensitive"] == "true",
+            silent = data["silent"] == "true",
         )
     }
 

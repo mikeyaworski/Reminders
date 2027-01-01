@@ -58,7 +58,9 @@ class MainFlutterWindow: NSWindow {
           let args = call.arguments as? [String: Any]
           Notifier.shared.show(
             args?["id"] as? Int ?? 0, title: args?["title"] as? String ?? "",
-            body: args?["body"] as? String ?? ""
+            body: args?["body"] as? String ?? "",
+            sensitive: args?["sensitive"] as? Bool ?? false,
+            silent: args?["silent"] as? Bool ?? false
           ) { problem in
             result(problem.map { FlutterError(code: "notify", message: $0, details: nil) })
           }

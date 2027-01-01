@@ -110,7 +110,7 @@ test('changes the password and logs out other devices', async () => {
 
 test('checks reminders', async () => {
   const ok = { time: now() + 100, message: seal('x') };
-  for (const bad of [{ message: '' }, { message: 'not encrypted' }, { time: 1.5 }, { time: 'x' }, { interval: 4 }, { end_time: now() }, { max_occurrences: 0 }]) {
+  for (const bad of [{ message: '' }, { message: 'not encrypted' }, { time: 1.5 }, { time: 'x' }, { interval: 4 }, { end_time: now() }, { max_occurrences: 0 }, { silent: 1 }, { sensitive: null }]) {
     assert.equal((await call('POST', '/reminders', { ...ok, ...bad })).status, 400, JSON.stringify(bad));
   }
 });
@@ -133,6 +133,27 @@ test('creates, changes and deletes, for the owner only', async () => {
   await sleep(1000);
   assert.deepEqual(await messages(), ['changed']);
   assert.deepEqual((await call('GET', '/reminders')).body, []);
+});
+
+test('keeps the flags, also when an older app changes the reminder', async () => {
+  const fields = { time: now() + 100, message: seal('flags') };
+  const plain = (await call('POST', '/reminders', fields)).body;
+  assert.deepEqual([plain.sensitive, plain.silent], [false, false]);
+  await call('DELETE', `/reminders/${plain.id}`);
+
+  const { body } = await call('POST', '/reminders', { ...fields, sensitive: true, silent: true });
+  assert.deepEqual([body.sensitive, body.silent], [true, true]);
+  await call('PUT', `/reminders/${body.id}`, { ...fields, silent: false });
+  const [changed] = (await call('GET', '/reminders')).body;
+  assert.deepEqual([changed.sensitive, changed.silent], [true, false]);
+  await call('PUT', `/reminders/${body.id}`, { ...fields, time: now() });
+  let fired: any;
+  await until(async () => {
+    fired = (await call('GET', '/notifications')).body.find((n: any) => unseal(n.message) === 'flags');
+    return !!fired;
+  });
+  assert.deepEqual([fired.sensitive, fired.silent], [true, false]);
+  await call('DELETE', `/notifications?ids=${fired.id}`);
 });
 
 test('repeats until the maximum', async () => {

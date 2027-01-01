@@ -16,6 +16,12 @@ class Reminder {
   /// Null for reminders from before the server kept this.
   final int? created;
 
+  /// Keeps what it says off the lock screen.
+  final bool sensitive;
+
+  /// Notifies without a sound or a pop-up.
+  final bool silent;
+
   Reminder.fromJson(Map<String, dynamic> j, this.message)
     : id = j['id'],
       time = j['time'],
@@ -23,16 +29,21 @@ class Reminder {
       endTime = j['end_time'],
       maxOccurrences = j['max_occurrences'],
       interval = j['interval'],
-      created = j['created'];
+      created = j['created'],
+      sensitive = j['sensitive'] ?? false,
+      silent = j['silent'] ?? false;
 }
 
 /// A reminder that went off.
 class Fired {
   final int id, time;
   final String message;
+  final bool sensitive, silent;
   Fired.fromJson(Map<String, dynamic> j, this.message)
     : id = j['id'],
-      time = j['time'];
+      time = j['time'],
+      sensitive = j['sensitive'] ?? false,
+      silent = j['silent'] ?? false;
 }
 
 class ApiException implements Exception {

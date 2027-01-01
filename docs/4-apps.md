@@ -52,14 +52,30 @@ This only works while the repository is public, as the apps can't log in to GitH
 
 ## Hide text on the lock screen
 
-Under **Account icon > Settings**, for each device on its own. While the screen is
-locked, notifications then only say that there is a reminder.
+Tick **Sensitive** for a single reminder, which counts on all devices. Or hide the text
+of all reminders under **Account icon > Settings**, for each device on its own. While
+the screen is locked, notifications then only say that there is a reminder.
 
 - **Android** may pause the app in the background, and then can't hide a notification
-  that came before the screen was locked. To be sure, also hide sensitive content in
-  Android's own settings for the lock screen.
+  that came before the screen was locked. Sensitive reminders are then missing from the
+  lock screen altogether. For the setting, also hide sensitive content in Android's own
+  settings for the lock screen to be sure.
 - **Browsers, iPad and iPhone** can't tell when the screen is locked, so their
   notifications never show the text.
+
+## Silent reminders
+
+Tick **Silent** for a reminder that should wait for you without a sound, vibration or
+pop-up:
+
+- **Android**: an icon in the status bar, and an entry in the list of notifications.
+- **Windows**: a red dot on the tray icon until you open the app, and an entry in the
+  notification center. Windows may keep the tray icon behind the **^**; drag it out to
+  see the dot.
+- **macOS**: a dot on the menu bar icon until you open the app, and an entry in
+  Notification Center.
+- **Browsers, iPad and iPhone**: no sound where the browser supports that, but there may
+  still be a pop-up.
 
 ## Color
 

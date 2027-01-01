@@ -74,7 +74,7 @@ async function getAccessToken(): Promise<string> {
 
 type Result = 'sent' | 'gone' | 'retry';
 
-async function sendFcm(token: string, { id, time, message }: Notification): Promise<Result> {
+async function sendFcm(token: string, { id, time, message, sensitive, silent }: Notification): Promise<Result> {
   const res = await fetch(`https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${await getAccessToken()}`, 'Content-Type': 'application/json' },
@@ -83,7 +83,10 @@ async function sendFcm(token: string, { id, time, message }: Notification): Prom
         token,
         // High priority gets through while the phone sleeps.
         android: { priority: 'HIGH' },
-        data: { id: String(id), time: String(time), message },
+        // Only takes text.
+        data: {
+          id: String(id), time: String(time), message, sensitive: String(sensitive), silent: String(silent),
+        },
       },
     }),
     signal: AbortSignal.timeout(15_000),
@@ -141,8 +144,10 @@ async function store(ownerId: number, data: string): Promise<number> {
 }
 
 /** Takes the place of sending a Discord message. */
-export async function sendNotification(ownerId: number, message: string): Promise<void> {
-  const content = { time: Math.floor(Date.now() / 1000), message };
+export async function sendNotification(
+  ownerId: number, { message, sensitive, silent }: Pick<Notification, 'message' | 'sensitive' | 'silent'>,
+): Promise<void> {
+  const content = { time: Math.floor(Date.now() / 1000), message, sensitive, silent };
   const id = await store(ownerId, seal(content));
   const notification: Notification = { id, ...content };
   emit(ownerId, 'fired', notification);

@@ -8,9 +8,12 @@
 #include <winrt/Windows.UI.Notifications.h>
 #include <wtsapi32.h>
 
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <vector>
 
 #include "resource.h"
 
@@ -93,7 +96,7 @@ void Fill(wchar_t (&to)[N], std::wstring text) {
 }
 
 bool ShowToast(int id, const std::wstring& title, const std::wstring& body,
-               bool silent) {
+               bool sound, bool popup) {
   using namespace winrt::Windows::UI::Notifications;
   // Windows refuses notifications of more than 5 KB.
   wchar_t short_body[1000] = {};
@@ -104,13 +107,14 @@ bool ShowToast(int id, const std::wstring& title, const std::wstring& body,
                 kAppId +
                 L":open'><visual><binding template='ToastGeneric'><text/>"
                 L"<text/></binding></visual>" +
-                (silent ? L"<audio silent='true'/>" : L"") + L"</toast>");
+                (sound ? L"" : L"<audio silent='true'/>") + L"</toast>");
     auto texts = xml.GetElementsByTagName(L"text");
     texts.Item(0).AppendChild(xml.CreateTextNode(title));
     texts.Item(1).AppendChild(xml.CreateTextNode(short_body));
     ToastNotification toast(xml);
     toast.Tag(winrt::to_hstring(id));
     toast.Group(L"reminders");
+    toast.SuppressPopup(!popup);
     ToastNotificationManager::CreateToastNotifier(kAppId).Show(toast);
     return true;
   } catch (const winrt::hresult_error&) {
@@ -129,6 +133,57 @@ std::filesystem::path SecretPath(const wchar_t* name) {
   return path;
 }
 
+// Draws a red dot into the corner of |icon|. Gives null if that fails.
+HICON WithDot(HICON icon) {
+  ICONINFO info = {};
+  if (!::GetIconInfo(icon, &info)) return nullptr;
+  HICON result = nullptr;
+  BITMAP bitmap = {};
+  if (info.hbmColor &&
+      ::GetObjectW(info.hbmColor, sizeof(bitmap), &bitmap) != 0) {
+    const int width = bitmap.bmWidth, height = bitmap.bmHeight;
+    BITMAPINFO format = {};
+    format.bmiHeader.biSize = sizeof(format.bmiHeader);
+    format.bmiHeader.biWidth = width;
+    format.bmiHeader.biHeight = -height;  // From the top.
+    format.bmiHeader.biPlanes = 1;
+    format.bmiHeader.biBitCount = 32;
+    format.bmiHeader.biCompression = BI_RGB;
+    std::vector<DWORD> pixels(static_cast<size_t>(width) * height);
+    HDC screen = ::GetDC(nullptr);
+    if (::GetDIBits(screen, info.hbmColor, 0, height, pixels.data(), &format,
+                    DIB_RGB_COLORS) != 0) {
+      const double radius = width * 0.28, gap = (std::max)(1.0, width / 12.0);
+      for (int y = 0; y < height; y++) {
+        for (int x = 0; x < width; x++) {
+          const double distance = std::hypot(x + 0.5 - (width - radius),
+                                             y + 0.5 - (height - radius));
+          // How much of the pixel is inside of a circle.
+          auto inside = [&](double r) {
+            return std::clamp(r - distance + 0.5, 0.0, 1.0);
+          };
+          DWORD& pixel = pixels[static_cast<size_t>(y) * width + x];
+          if (inside(radius) > 0) {
+            pixel = static_cast<DWORD>(inside(radius) * 255) << 24 | 0xF23F43;
+          } else {
+            // Nothing around the dot, so that it also stands out on red.
+            const double alpha = (pixel >> 24) * (1 - inside(radius + gap));
+            pixel = static_cast<DWORD>(alpha) << 24 | (pixel & 0xFFFFFF);
+          }
+        }
+      }
+      if (::SetDIBits(screen, info.hbmColor, 0, height, pixels.data(), &format,
+                      DIB_RGB_COLORS) != 0) {
+        result = ::CreateIconIndirect(&info);
+      }
+    }
+    ::ReleaseDC(nullptr, screen);
+  }
+  if (info.hbmColor) ::DeleteObject(info.hbmColor);
+  ::DeleteObject(info.hbmMask);
+  return result;
+}
+
 HICON LoadTrayIcon(int id) {
   return static_cast<HICON>(::LoadImageW(
       ::GetModuleHandleW(nullptr), MAKEINTRESOURCEW(id), IMAGE_ICON,
@@ -139,6 +194,7 @@ HICON LoadTrayIcon(int id) {
 
 Tray::Tray(HWND window)
     : window_(window),
+      icon_id_(IDI_APP_ICON),
       icon_(LoadTrayIcon(IDI_APP_ICON)),
       taskbar_created_(::RegisterWindowMessageW(L"TaskbarCreated")) {
   Add();
@@ -169,8 +225,29 @@ void Tray::Add() {
 }
 
 void Tray::SetIcon(int id) {
-  HICON fresh = LoadTrayIcon(id);
+  icon_id_ = id;
+  UpdateIcon();
+}
+
+void Tray::SetUnread(bool on) {
+  if (unread_ == on) return;
+  unread_ = on;
+  UpdateIcon();
+}
+
+void Tray::Seen() {
+  if (::IsWindowVisible(window_) && !::IsIconic(window_)) SetUnread(false);
+}
+
+void Tray::UpdateIcon() {
+  HICON fresh = LoadTrayIcon(icon_id_);
   if (!fresh) return;
+  if (unread_) {
+    if (HICON dotted = WithDot(fresh)) {
+      ::DestroyIcon(fresh);
+      fresh = dotted;
+    }
+  }
   NOTIFYICONDATAW data = {sizeof(data)};
   data.hWnd = window_;
   data.uID = kIconId;
@@ -182,15 +259,24 @@ void Tray::SetIcon(int id) {
 }
 
 bool Tray::Notify(int id, const std::wstring& title,
-                  const std::wstring& body) {
-  if (!hide_text_ || !locked_) return Show(id, title, body, false);
-  hidden_.push_back({id, title, body});
-  return Show(id, title, L"Unlock this computer to read it.", false);
+                  const std::wstring& body, bool sensitive, bool silent) {
+  if (silent) {
+    const bool open = ::GetForegroundWindow() == window_ &&
+                      ::IsWindowVisible(window_) && !::IsIconic(window_);
+    if (!open) SetUnread(true);
+  }
+  if (!locked_ || (!hide_text_ && !sensitive)) {
+    return Show(id, title, body, !silent, !silent);
+  }
+  hidden_.push_back({id, title, body, silent});
+  return Show(id, title, L"Unlock this computer to read it.", !silent, !silent);
 }
 
 bool Tray::Show(int id, const std::wstring& title, const std::wstring& body,
-                bool silent) {
-  if (ShowToast(id, title, body, silent)) return true;
+                bool sound, bool popup) {
+  if (ShowToast(id, title, body, sound, popup)) return true;
+  // The dot has to do, as the old kind always pops up.
+  if (!popup) return true;
   // The old kind, which can only be clicked until it disappears.
   NOTIFYICONDATAW data = {sizeof(data)};
   data.hWnd = window_;
@@ -233,7 +319,9 @@ std::optional<Tray::Action> Tray::Handle(UINT message, WPARAM wparam,
     if (wparam == WTS_SESSION_LOCK) locked_ = true;
     if (wparam == WTS_SESSION_UNLOCK) {
       locked_ = false;
-      for (const auto& n : hidden_) Show(n.id, n.title, n.body, true);
+      for (const auto& n : hidden_) {
+        Show(n.id, n.title, n.body, false, !n.silent);
+      }
       hidden_.clear();
     }
     return Action::kNone;

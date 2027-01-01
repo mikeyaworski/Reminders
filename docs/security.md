@@ -10,6 +10,9 @@
 | Cloudflare, which the traffic passes through | no | yes | yes |
 | Firebase and browser push services | no | when one is sent | no |
 
+The server also sees whether a reminder is marked as sensitive or silent, and so does
+Firebase when one is sent.
+
 A copy of the database also shows how many reminders each person has, when their
 devices last connected, and push addresses. Those are useless without the server's
 Firebase and Web Push keys.

@@ -43,6 +43,8 @@ class _EditDialogState extends State<EditDialog> {
   late final _count = TextEditingController(
     text: '${_old?.maxOccurrences ?? 10}',
   );
+  late bool _sensitive = _old?.sensitive ?? false;
+  late bool _silent = _old?.silent ?? false;
   String? _error;
   bool _busy = false;
 
@@ -101,6 +103,8 @@ class _EditDialogState extends State<EditDialog> {
           'interval': interval,
           'end_time': _repeat && _end == _End.date ? toEpoch(end!) : null,
           'max_occurrences': _repeat && _end == _End.count ? count : null,
+          'sensitive': _sensitive,
+          'silent': _silent,
         }, id: i == 0 ? _old?.id : null);
       }
       if (mounted) {
@@ -182,6 +186,20 @@ class _EditDialogState extends State<EditDialog> {
       onSubmitted: (_) => _save(),
       decoration: InputDecoration(labelText: label),
     ),
+  );
+
+  Widget _option(
+    String title,
+    String details,
+    bool value,
+    ValueChanged<bool> set,
+  ) => CheckboxListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+    controlAffinity: ListTileControlAffinity.leading,
+    title: Text(title),
+    subtitle: Text(details),
+    value: value,
+    onChanged: (on) => setState(() => set(on!)),
   );
 
   @override
@@ -281,6 +299,22 @@ class _EditDialogState extends State<EditDialog> {
                   parseTime(_endTime.text, DateTime.now()),
               ]),
           ],
+          Column(
+            children: [
+              _option(
+                'Sensitive',
+                'Hides the text on the lock screen',
+                _sensitive,
+                (on) => _sensitive = on,
+              ),
+              _option(
+                'Silent',
+                'Shows a notification without a sound or pop-up',
+                _silent,
+                (on) => _silent = on,
+              ),
+            ],
+          ),
           if (_error != null)
             Text(
               _error!,

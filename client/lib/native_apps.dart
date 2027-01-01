@@ -56,10 +56,23 @@ Future<String> seal(String text) async =>
 Future<List<String?>> open(List<String> sealed) async =>
     (await _channel.invokeListMethod<String?>('open', sealed))!;
 
-Future<void> notify(int id, String title, String body) =>
-    _channel.invokeMethod('notify', {'id': id, 'title': title, 'body': body});
+/// If [sensitive], the body is left out while the screen is locked. If [silent],
+/// there is no sound and no pop-up, only the icon that something is there.
+Future<void> notify(
+  int id,
+  String title,
+  String body, {
+  bool sensitive = false,
+  bool silent = false,
+}) => _channel.invokeMethod('notify', {
+  'id': id,
+  'title': title,
+  'body': body,
+  'sensitive': sensitive,
+  'silent': silent,
+});
 
-/// Whether notifications leave out the text while the screen is locked.
+/// Whether all notifications leave out the text while the screen is locked.
 Future<void> setHideText(bool on) => _channel.invokeMethod('hideText', on);
 
 String describeError(Object e) =>

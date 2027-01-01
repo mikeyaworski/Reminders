@@ -60,7 +60,13 @@ Future<List<String?>> open(List<String> sealed) async =>
         .cast();
 
 /// Browsers only show notifications that were pushed.
-Future<void> notify(int id, String title, String body) async {}
+Future<void> notify(
+  int id,
+  String title,
+  String body, {
+  bool sensitive = false,
+  bool silent = false,
+}) async {}
 
 Future<void> setHideText(bool on) => _hideText(on).toDart;
 String describeError(Object e) => '$e';

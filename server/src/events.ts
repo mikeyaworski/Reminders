@@ -3,9 +3,10 @@ import { pool } from './db.ts';
 import { open } from './vault.ts';
 
 /** The message is encrypted; devices decrypt it. */
-export type Notification = { id: number, time: number, message: string };
+export type Notification = { id: number, time: number, message: string, sensitive: boolean, silent: boolean };
 
-export const readNotification = ({ id, data }: { id: number, data: string }): Notification => ({ id, ...open(data) });
+export const readNotification = ({ id, data }: { id: number, data: string }): Notification => 
+  ({ id, sensitive: false, silent: false, ...open(data) });
 
 // Everything that is connected right now, with the events that have to wait
 // until the missed ones were sent.

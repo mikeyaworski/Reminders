@@ -14,6 +14,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 
 private const val CHANNEL = "reminders"
+private const val SILENT_CHANNEL = "silent"
 const val HIDDEN_TEXT = "Open the app to read it."
 private val FIREBASE_KEYS = listOf("projectId", "senderId", "appId", "apiKey")
 
@@ -26,15 +27,21 @@ class App : Application() {
         get() = store.getString("messageKey", null)
         set(key) = store.edit().putString("messageKey", key).apply()
 
-    /** Whether the lock screen shows notifications without their text. */
+    /** Whether the lock screen shows all notifications without their text, not only sensitive ones. */
     var hideText: Boolean
         get() = store.getBoolean("hideText", false)
         set(on) {
             store.edit().putBoolean("hideText", on).apply()
-            updateShown(hide = on && isLocked())
+            updateShown(isLocked()) { true }
         }
 
-    private class Content(val title: String, val body: String, val time: Long)
+    private class Content(
+        val title: String,
+        val body: String,
+        val time: Long,
+        val sensitive: Boolean,
+        val silent: Boolean,
+    )
 
     /** What the notifications say, to hide and show it again. Only known while the app runs. */
     private val shown = mutableMapOf<Int, Content>()
@@ -43,20 +50,20 @@ class App : Application() {
         super.onCreate()
         val channel = NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH)
         channel.enableVibration(true)
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        // Android only shows the icon and the entry in the list for a low importance.
+        val silent = NotificationChannel(SILENT_CHANNEL, "Silent reminders", NotificationManager.IMPORTANCE_LOW)
+        getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, silent))
 
         // Android only hides text itself if its own settings say so.
         registerReceiver(
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
-                    if (!hideText) return
-                    updateShown(
-                        hide = when (intent.action) {
-                            Intent.ACTION_SCREEN_OFF -> true
-                            Intent.ACTION_USER_PRESENT -> false
-                            else -> isLocked()
-                        },
-                    )
+                    val locked = when (intent.action) {
+                        Intent.ACTION_SCREEN_OFF -> true
+                        Intent.ACTION_USER_PRESENT -> false
+                        else -> isLocked()
+                    }
+                    updateShown(locked) { hideText || it.sensitive }
                 }
             },
             IntentFilter().apply {
@@ -103,26 +110,34 @@ class App : Application() {
 
     /** Called from the main thread, and from Firebase's. */
     @Synchronized
-    fun notify(id: Int, title: String, body: String, time: Long = System.currentTimeMillis()) {
-        val content = Content(title, body, time)
+    fun notify(
+        id: Int,
+        title: String,
+        body: String,
+        time: Long = System.currentTimeMillis(),
+        sensitive: Boolean,
+        silent: Boolean,
+    ) {
+        val content = Content(title, body, time, sensitive, silent)
         shown[id] = content
-        post(id, content, hide = hideText && isLocked(), again = false)
+        post(id, content, isLocked(), again = false)
     }
 
     @Synchronized
-    private fun updateShown(hide: Boolean) {
+    private fun updateShown(locked: Boolean, which: (Content) -> Boolean) {
         val active = getSystemService(NotificationManager::class.java).activeNotifications.map { it.id }
         shown.keys.retainAll(active.toSet())
-        shown.forEach { (id, content) -> post(id, content, hide, again = true) }
+        shown.forEach { (id, content) -> if (which(content)) post(id, content, locked, again = true) }
     }
 
-    private fun post(id: Int, content: Content, hide: Boolean, again: Boolean) {
+    private fun post(id: Int, content: Content, locked: Boolean, again: Boolean) {
+        val hide = locked && (hideText || content.sensitive)
         val open = PendingIntent.getActivity(
             this, 0,
             Intent(this, ReminderActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        fun build(text: String) = Notification.Builder(this, CHANNEL)
+        fun build(text: String) = Notification.Builder(this, if (content.silent) SILENT_CHANNEL else CHANNEL)
             .setSmallIcon(R.drawable.ic_bell)
             .setColor(accentColor())
             .setContentTitle(content.title)
@@ -136,7 +151,11 @@ class App : Application() {
             .setContentIntent(open)
 
         val notification = build(if (hide) HIDDEN_TEXT else content.body)
-        if (hideText) {
+        if (content.sensitive && !hide) {
+            // If Android pauses the app, it can't take the text out once the screen
+            // is locked. The lock screen then leaves out the whole notification.
+            notification.setVisibility(Notification.VISIBILITY_SECRET)
+        } else if (hideText || content.sensitive) {
             notification.setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setPublicVersion(build(HIDDEN_TEXT).build())
         }

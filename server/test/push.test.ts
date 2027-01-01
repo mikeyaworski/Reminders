@@ -69,12 +69,14 @@ test('pushes to phones and browsers, and forgets the ones that are gone', async 
     },
   })) as any;
 
-  await push.sendNotification(id, 'Hello');
+  await push.sendNotification(id, { message: 'Hello', sensitive: true, silent: false });
   await sleep(500);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].android.priority, 'HIGH');
   assert.equal(sent[0].data.message, 'Hello');
-  assert.equal(typeof sent[0].data.id, 'string');
+  assert.equal(sent[0].data.sensitive, 'true');
+  assert.equal(sent[0].data.silent, 'false');
+  for (const value of Object.values(sent[0].data)) assert.equal(typeof value, 'string');
   assert.equal(browser.options.hostname, 'push.example');
   assert.match(browser.options.headers.Authorization, /^vapid t=/);
   assert.ok(!browser.body.includes('Hello'), 'encrypted');

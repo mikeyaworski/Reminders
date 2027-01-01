@@ -20,9 +20,15 @@ class Tray {
   void SetIcon(int id);
 
   // A later one with the same |id| takes the place of the first.
-  bool Notify(int id, const std::wstring& title, const std::wstring& body);
+  // Without the body while the screen is locked if |sensitive|. If |silent|, it
+  // only goes to the notification center, and the icon gets a dot.
+  bool Notify(int id, const std::wstring& title, const std::wstring& body,
+              bool sensitive, bool silent);
 
-  // Whether notifications leave out the body while the screen is locked.
+  // Takes the dot away if the window is open.
+  void Seen();
+
+  // Whether all notifications leave out the body while the screen is locked.
   void SetHideText(bool on) { hide_text_ = on; }
 
   enum class Action { kNone, kOpen, kQuit };
@@ -32,20 +38,24 @@ class Tray {
  private:
   void Add();
   bool Show(int id, const std::wstring& title, const std::wstring& body,
-            bool silent);
+            bool sound, bool popup);
+  void SetUnread(bool on);
+  void UpdateIcon();
   Action ShowMenu(int x, int y);
 
   HWND window_;
-  HICON icon_ = nullptr;
+  int icon_id_;
+  HICON icon_;
   UINT taskbar_created_;
 
   struct Notification {
     int id;
     std::wstring title, body;
+    bool silent;
   };
   // Came while the screen was locked, and are shown in full afterwards.
   std::vector<Notification> hidden_;
-  bool hide_text_ = false, locked_ = false;
+  bool hide_text_ = false, locked_ = false, unread_ = false;
 };
 
 // Keeps text in the user's profile, encrypted so that only they can read it.

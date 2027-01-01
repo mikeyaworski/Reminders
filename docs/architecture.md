@@ -62,8 +62,8 @@ All under `/api`, as JSON. Apps send a token, browsers a cookie.
 | `GET /events` | The live connection |
 | `GET /push`, `POST /devices` | Settings for push, and registering a device |
 
-A reminder has `id`, `message` (encrypted), `time`, `end_time`, `max_occurrences` and
-`interval`. The server adds `next_time` and `created`. Times are seconds since 1970, intervals seconds.
+A reminder has `id`, `message` (encrypted), `time`, `end_time`, `max_occurrences`,
+`interval`, `sensitive` and `silent`. The server adds `next_time` and `created`. Times are seconds since 1970, intervals seconds.
 
 ## Tables
 

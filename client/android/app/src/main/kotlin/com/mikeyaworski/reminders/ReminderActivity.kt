@@ -54,7 +54,10 @@ class ReminderActivity : FlutterActivity() {
                     "askPermission" -> askPermission(result)
                     "pushToken" -> getPushToken(call.arguments()!!, result)
                     "notify" -> {
-                        app.notify(call.argument("id")!!, call.argument("title")!!, call.argument("body")!!)
+                        app.notify(
+                            call.argument("id")!!, call.argument("title")!!, call.argument("body")!!,
+                            sensitive = call.argument("sensitive")!!, silent = call.argument("silent")!!,
+                        )
                         result.success(null)
                     }
                     "hideText" -> {

@@ -50,11 +50,15 @@ api.post('/password', async (req, res) => {
 });
 api.get('/events', streamEvents);
 
-type Fields = Omit<Reminder, 'id' | 'owner_id' | 'created'>;
+type Flags = Pick<Reminder, 'sensitive' | 'silent'>;
+type Fields = Omit<Reminder, 'id' | 'owner_id' | 'created' | keyof Flags> & Partial<Flags>;
 
-/** Returns what is wrong with the reminder, or its fields. */
+/**
+ * Returns what is wrong with the reminder, or its fields. Older apps don't send the
+ * flags, which are then missing.
+ */
 function parseReminder(body: any): string | Fields {
-  const { time, end_time = null, max_occurrences = null, interval = null, message } = body ?? {};
+  const { time, end_time = null, max_occurrences = null, interval = null, message, sensitive, silent } = body ?? {};
   const isInt = (n: unknown, min: number, max: number) => Number.isInteger(n) && n as number >= min && n as number <= max;
   const MAX_TIME = 1e11;
   // Encrypted: a nonce, the text and a tag, as Base64. Push services take no more
@@ -68,7 +72,13 @@ function parseReminder(body: any): string | Fields {
   }
   if (end_time !== null && !isInt(end_time, time, MAX_TIME)) return 'The end must be later than the first time.';
   if (max_occurrences !== null && !isInt(max_occurrences, 1, 1e9)) return 'The number of times must be at least 1.';
-  return { time, end_time, max_occurrences, interval, message };
+  for (const flag of [sensitive, silent]) {
+    if (flag !== undefined && typeof flag !== 'boolean') return 'The options are not valid.';
+  }
+  return {
+    time, end_time, max_occurrences, interval, message,
+    ...sensitive !== undefined && { sensitive }, ...silent !== undefined && { silent },
+  };
 }
 
 const toResponse = ({ owner_id, created, ...reminder }: Reminder) =>
@@ -92,11 +102,12 @@ async function save(req: Request<{ id?: string }>, res: Response) {
     const { rows: [old] } = await pool.query(
       'SELECT * FROM reminders_app.reminders WHERE owner_id = $1 AND id = $2', [ownerId, req.params.id]);
     if (old) {
-      // Changing a reminder doesn't change when it was made.
-      const { created } = readReminder(old);
+      // Changing a reminder doesn't change when it was made, and older apps don't
+      // know the flags.
+      const { created, sensitive, silent } = readReminder(old);
       ({ rows: [row] } = await pool.query(
         'UPDATE reminders_app.reminders SET data = $2 WHERE owner_id = $1 AND id = $3 RETURNING *',
-        [ownerId, seal({ ...fields, created }), req.params.id]));
+        [ownerId, seal({ sensitive, silent, ...fields, created }), req.params.id]));
     }
   } else {
     ({ rows: [row] } = await pool.query(
