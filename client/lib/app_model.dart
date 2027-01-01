@@ -63,6 +63,20 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
   final _unseen = <Fired>[];
   Timer? _showUnseen;
 
+  /// The newest notification the server told of, and the one up to which
+  /// [history] is complete.
+  int? _newest, _listed;
+
+  /// The last one that was missed while there was no connection.
+  int _missed = 0;
+
+  /// Went off while the app was open, which marked them as read right away. Their
+  /// notifications stay on this device until the user comes back to the app.
+  final _inFront = <int>{};
+
+  /// What the notifications for several reminders stand for, by their own ID.
+  final _groups = <int, Set<int>>{};
+
   /// Buttons of notifications that were clicked, but not dealt with yet.
   final _clicked = <({int id, bool openLink})>[];
 
@@ -71,7 +85,7 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> start() async {
     WidgetsBinding.instance.addObserver(this);
-    native.listen(opened: _updateUnread, button: onButton);
+    native.listen(opened: _onOpened, button: onButton);
     Map<String, dynamic> store = {};
     try {
       store = jsonDecode(await native.loadStore() ?? '{}');
@@ -271,6 +285,9 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     reminders = [];
     history = [];
     _clicked.clear();
+    _newest = _listed = null;
+    _inFront.clear();
+    _groups.clear();
     signedIn = online = fetched = unreachable = _pushTried = _pushOn =
         canAskForPush = false;
     pushProblem = null;
@@ -300,6 +317,7 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
             case 'hello':
               // Lower if the server's database was replaced.
               final last = data['last'] as int;
+              _newest = _missed = last;
               if (_lastId == null || _lastId! > last) {
                 _lastId = last;
                 _save();
@@ -342,20 +360,33 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     final [fired] = await _read([data], Fired.fromJson);
     if (run != _run || fired.id <= (_lastId ?? 0)) return;
     _lastId = fired.id;
+    if (fired.id > (_newest ?? 0)) _newest = fired.id;
     _save();
+    // Opening the app also takes away what was pushed before. Computers only show
+    // what they missed from now on.
+    final shownBefore = (kIsWeb || _android) && fired.id <= _missed;
+    if (!shownBefore && await native.isOpen()) _inFront.add(fired.id);
+    if (run != _run) return;
     if (!history.any((f) => f.id == fired.id)) {
       history = [fired, ...history];
       notifyListeners();
     }
     unawaited(_updateUnread());
-    if (_pushOn) return;
+    // Missed here, but read on another device.
+    if (_pushOn || data['state'] == 'read') return;
     // Waits a moment, to show many missed ones as a single notification.
     _unseen.add(fired);
     _showUnseen ??= Timer(const Duration(milliseconds: 300), () {
       _showUnseen = null;
-      final all = [..._unseen];
+      // Another device may have been faster.
+      final keep = _unreadHere();
+      final all = [
+        for (final f in _unseen)
+          if (f.id > (_listed ?? 0) || keep.contains(f.id)) f,
+      ];
       _unseen.clear();
       if (all.length > 3) {
+        _groups[all.last.id] = {for (final f in all) f.id};
         _show(
           all.last.id,
           '${all.length} reminders while you were away',
@@ -407,6 +438,8 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> refresh() async {
     final api = _api!;
+    // Newer ones may be missing in the list.
+    final newest = _newest;
     final [list, past] = await Future.wait([
       api.call('GET', '/reminders'),
       api.call('GET', '/notifications'),
@@ -419,6 +452,7 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     reminders = newReminders;
     _sortReminders();
     history = newHistory;
+    _listed = newest;
     fetched = true;
     unreachable = false;
     notifyListeners();
@@ -454,8 +488,33 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// The user came back to the app, and so is done with the notifications.
+  Future<void> _onOpened() {
+    _inFront.clear();
+    return _updateUnread();
+  }
+
+  /// The reminders whose notifications should stay on this device.
+  Set<int> _unreadHere() => {
+    for (final f in history)
+      if (f.unread || _inFront.contains(f.id)) f.id,
+  };
+
+  /// Takes away the notifications of reminders that were read or deleted, here or
+  /// on another device.
+  void _clearRead() {
+    final through = _listed;
+    if (through == null) return;
+    final keep = _unreadHere();
+    _groups.removeWhere((id, ids) => id <= through && !ids.any(keep.contains));
+    keep.addAll(_groups.keys);
+    native.clearRead(keep: keep, through: through).catchError((Object e) {
+      debugPrint('Notifications were not taken away: $e');
+    });
+  }
+
   /// New reminders count as read once the app is open, on all devices. Also keeps
-  /// the dot of the tray or menu bar icon up to date.
+  /// the dot of the tray or menu bar icon up to date, and takes away old notifications.
   Future<void> _updateUnread() async {
     final api = _api;
     if (api == null) return;
@@ -476,7 +535,9 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
         }).ignore();
       }
     }
-    if (api == _api) native.showUnread(history.any((f) => f.unread));
+    if (api != _api) return;
+    native.showUnread(history.any((f) => f.unread));
+    _clearRead();
   }
 
   /// Marks reminders that went off, on all devices.
@@ -485,6 +546,7 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
       'ids': [...ids],
       'unread': unread,
     });
+    _inFront.removeAll(ids);
     for (final f in history.where((f) => ids.contains(f.id))) {
       f.isNew = false;
       f.unread = unread;
@@ -564,7 +626,7 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_updateUnread());
+    if (state == AppLifecycleState.resumed) unawaited(_onOpened());
     // The user may come back from the system's settings.
     if (!kIsWeb &&
         !_android &&

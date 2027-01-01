@@ -6,6 +6,7 @@
 #include <shellapi.h>
 
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,9 @@ class Tray {
 
   // Takes a notification out of the notification center.
   void Remove(int id);
+
+  // Takes away the ones up to |through|, apart from those in |keep|.
+  void ClearRead(const std::set<int>& keep, int through);
 
   // What a button's link asks for, from the command line that Windows runs.
   struct Button {

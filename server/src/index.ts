@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { changePassword, getAccount, login, logout, requireAuth, signUp } from './auth.ts';
 import { migrate, pool } from './db.ts';
 import { disconnect, emit, readNotification, streamEvents } from './events.ts';
-import { pushConfig, setUpPush } from './push.ts';
+import { clearNotifications, pushConfig, setUpPush } from './push.ts';
 import {
   getNextInvocation, loadReminders, MIN_REMINDER_INTERVAL, readReminder, setReminder, stopReminder, type Reminder,
 } from './scheduler.ts';
@@ -148,6 +148,14 @@ api.get('/notifications', async (_req, res) => {
   res.json(rows.map(readNotification));
 });
 
+/** Tells the user's other devices about notifications that were read or deleted. */
+function announceRead(res: express.Response, ids: number[]): void {
+  const { user_id: ownerId, id: sessionId } = res.locals.session;
+  if (!ids.length) return;
+  emit(ownerId, 'changed');
+  clearNotifications(ownerId, sessionId, ids).catch(err => console.error('Clearing notifications failed:', err));
+}
+
 // Someone opened the app, and so saw everything up to the given one.
 api.post('/notifications/seen', async (req, res) => {
   const { through } = req.body ?? {};
@@ -155,10 +163,11 @@ api.post('/notifications/seen', async (req, res) => {
     res.status(400).json({ error: 'Say which ones were seen.' });
     return;
   }
-  const { rowCount } = await pool.query(
-    `UPDATE reminders_app.notifications SET state = 'read' WHERE owner_id = $1 AND id <= $2 AND state = 'new'`,
+  const { rows } = await pool.query(
+    `UPDATE reminders_app.notifications SET state = 'read'
+     WHERE owner_id = $1 AND id <= $2 AND state = 'new' RETURNING id`,
     [res.locals.session.user_id, through]);
-  if (rowCount) emit(res.locals.session.user_id, 'changed');
+  announceRead(res, rows.map(row => row.id));
   res.json({});
 });
 
@@ -169,10 +178,11 @@ api.put('/notifications', async (req, res) => {
     res.status(400).json({ error: 'Say which ones to mark.' });
     return;
   }
-  const { rowCount } = await pool.query(
-    'UPDATE reminders_app.notifications SET state = $3 WHERE owner_id = $1 AND id = ANY($2::bigint[])',
+  const { rows } = await pool.query(
+    'UPDATE reminders_app.notifications SET state = $3 WHERE owner_id = $1 AND id = ANY($2::bigint[]) RETURNING id',
     [res.locals.session.user_id, ids, unread ? 'unread' : 'read']);
-  if (rowCount) emit(res.locals.session.user_id, 'changed');
+  if (!unread) announceRead(res, rows.map(row => row.id));
+  else if (rows.length) emit(res.locals.session.user_id, 'changed');
   res.json({});
 });
 
@@ -184,17 +194,17 @@ api.delete('/notifications', async (req, res) => {
   let result;
   if (typeof ids === 'string' && ids.split(',').every(isId)) {
     result = await pool.query(
-      'DELETE FROM reminders_app.notifications WHERE owner_id = $1 AND id = ANY($2::bigint[])',
+      'DELETE FROM reminders_app.notifications WHERE owner_id = $1 AND id = ANY($2::bigint[]) RETURNING id',
       [res.locals.session.user_id, ids.split(',')]);
   } else if (typeof through === 'string' && isId(through)) {
     result = await pool.query(
-      'DELETE FROM reminders_app.notifications WHERE owner_id = $1 AND id <= $2',
+      'DELETE FROM reminders_app.notifications WHERE owner_id = $1 AND id <= $2 RETURNING id',
       [res.locals.session.user_id, through]);
   } else {
     res.status(400).json({ error: 'Say which ones to delete.' });
     return;
   }
-  if (result.rowCount) emit(res.locals.session.user_id, 'changed');
+  announceRead(res, result.rows.map(row => row.id));
   res.json({});
 });
 

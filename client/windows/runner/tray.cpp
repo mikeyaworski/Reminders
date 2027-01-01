@@ -5,6 +5,7 @@
 #include <windowsx.h>
 #include <winrt/Windows.Data.Xml.Dom.h>
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.UI.Notifications.h>
 #include <wtsapi32.h>
 
@@ -286,6 +287,28 @@ void Tray::Remove(int id) {
   } catch (const winrt::hresult_error&) {
     // It was gone already.
   }
+}
+
+void Tray::ClearRead(const std::set<int>& keep, int through) {
+  // 0 is the test.
+  auto is_read = [&](int id) {
+    return id > 0 && id <= through && keep.count(id) == 0;
+  };
+  std::vector<int> read;
+  for (const auto& n : hidden_) {
+    if (is_read(n.id)) read.push_back(n.id);
+  }
+  try {
+    for (const auto& toast :
+         winrt::Windows::UI::Notifications::ToastNotificationManager::History()
+             .GetHistory(kAppId)) {
+      const int id = ::_wtoi(toast.Tag().c_str());
+      if (toast.Group() == L"reminders" && is_read(id)) read.push_back(id);
+    }
+  } catch (const winrt::hresult_error&) {
+    // Windows keeps no history for the app, such as when its toasts are off.
+  }
+  for (const int id : read) Remove(id);
 }
 
 std::optional<Tray::Button> Tray::ParseButton(

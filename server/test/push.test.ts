@@ -82,4 +82,31 @@ test('pushes to phones and browsers, and forgets the ones that are gone', async 
   assert.ok(!browser.body.includes('Hello'), 'encrypted');
   const { rows } = await pool.query('SELECT token FROM reminders_app.devices ORDER BY kind');
   assert.deepEqual(rows.map(r => r.token), ['phone', subscription]);
+
+  // Reading it on another device takes it off the phone, but browsers can't be told.
+  browser = null;
+  await push.clearNotifications(id, session.id, [1]);
+  await push.clearNotifications(id, session.id + 1, []);
+  await sleep(200);
+  assert.equal(sent.length, 1, 'not to the device that did it, or for nothing');
+  await push.clearNotifications(id, session.id + 1, [1, 12, 3]);
+  await sleep(200);
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[1], { token: 'phone', android: { priority: 'NORMAL' }, data: { read: '12,3,1' } });
+  assert.equal(browser, null);
+});
+
+test('stops trying to push what was read in the meantime', async () => {
+  const { rows: [{ id }] } = await pool.query(`SELECT id FROM reminders_app.users WHERE username = 'p'`);
+  await pool.query(`DELETE FROM reminders_app.devices WHERE kind = 'web'`);
+  let tries = 0;
+  globalThis.fetch = (async () => {
+    tries++;
+    return Response.json({}, { status: 503 });
+  }) as typeof fetch;
+  await push.sendNotification(id, { message: 'Hello', sensitive: false, silent: false });
+  await sleep(200);
+  await pool.query(`UPDATE reminders_app.notifications SET state = 'read'`);
+  await sleep(5500);
+  assert.equal(tries, 1);
 });

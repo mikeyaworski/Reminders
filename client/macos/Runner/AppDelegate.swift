@@ -156,6 +156,20 @@ final class Notifier {
     }
   }
 
+  /// Takes away the notifications up to `through`, apart from the ones in `keep`.
+  func clearRead(keep: Set<Int>, through: Int) {
+    func isRead(_ id: Int) -> Bool { id > 0 && id <= through && !keep.contains(id) }
+    hidden.removeAll { isRead($0.id) }
+    let center = UNUserNotificationCenter.current()
+    center.getDeliveredNotifications { all in
+      // Tests have other names.
+      let read = all.map(\.request.identifier).filter { name in
+        name.hasPrefix("reminder-") && Int(name.dropFirst("reminder-".count)).map(isRead) == true
+      }
+      if !read.isEmpty { center.removeDeliveredNotifications(withIdentifiers: read) }
+    }
+  }
+
   private func add(
     _ id: Int, _ title: String, _ body: String, sound: UNNotificationSound?, silent: Bool,
     _ done: @escaping (String?) -> Void

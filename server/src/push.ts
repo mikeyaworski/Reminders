@@ -74,19 +74,15 @@ async function getAccessToken(): Promise<string> {
 
 type Result = 'sent' | 'gone' | 'retry';
 
-async function sendFcm(token: string, { id, time, message, sensitive, silent }: Notification): Promise<Result> {
+async function sendFcm(token: string, priority: 'HIGH' | 'NORMAL', data: Record<string, string>): Promise<Result> {
   const res = await fetch(`https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${await getAccessToken()}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       message: {
         token,
-        // High priority gets through while the phone sleeps.
-        android: { priority: 'HIGH' },
-        // Only takes text.
-        data: {
-          id: String(id), time: String(time), message, sensitive: String(sensitive), silent: String(silent),
-        },
+        android: { priority },
+        data,
       },
     }),
     signal: AbortSignal.timeout(15_000),
@@ -113,17 +109,51 @@ async function sendWeb(subscription: string, notification: Notification): Promis
   }
 }
 
-async function sendToDevice(kind: string, token: string, notification: Notification): Promise<void> {
+/** Tries a few times, for as long as it is still wanted. */
+async function sendToDevice(
+  token: string, send: () => Promise<Result>, isWanted: () => Promise<boolean> = async () => true,
+): Promise<void> {
   for (const wait of [5_000, 30_000, 120_000, 0]) {
     let result: Result = 'retry';
     try {
-      result = await (kind === 'fcm' ? sendFcm(token, notification) : sendWeb(token, notification));
+      result = await send();
     } catch (err) {
       console.error('A push failed:', err);
     }
     if (result === 'gone') await pool.query('DELETE FROM reminders_app.devices WHERE token = $1', [token]);
     if (result !== 'retry') return;
     if (wait) await sleep(wait);
+    if (!await isWanted()) return;
+  }
+}
+
+/** Whether it was neither read nor deleted. If the database doesn't answer, it counts as unread. */
+async function isUnread(id: number): Promise<boolean> {
+  try {
+    const { rows } = await pool.query(
+      `SELECT 1 FROM reminders_app.notifications WHERE id = $1 AND state <> 'read'`, [id]);
+    return rows.length > 0;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Takes notifications that were read or deleted off the user's other phones. The
+ * session that did it has done so itself. Computers and open pages notice by the event
+ * "changed", and browsers can't get a push without showing something.
+ */
+export async function clearNotifications(ownerId: number, sessionId: number, ids: number[]): Promise<void> {
+  if (!serviceAccount || !ids.length) return;
+  const { rows: devices } = await pool.query<{ token: string }>(
+    `SELECT d.token FROM reminders_app.devices d JOIN reminders_app.sessions s ON s.id = d.session_id
+     WHERE s.user_id = $1 AND s.id <> $2 AND d.kind = 'fcm'`, [ownerId, sessionId]);
+  // Firebase takes no more than 4 KB. Only about the last 100 are kept anyway.
+  const read = [...ids].sort((a, b) => b - a).slice(0, 200).join(',');
+  for (const { token } of devices) {
+    // Google slows down apps that get urgent pushes without showing anything.
+    sendToDevice(token, () => sendFcm(token, 'NORMAL', { read }))
+      .catch(err => console.error('A push failed:', err));
   }
 }
 
@@ -154,9 +184,15 @@ export async function sendNotification(
   const { rows: devices } = await pool.query<{ token: string, kind: string }>(
     `SELECT d.token, d.kind FROM reminders_app.devices d
      JOIN reminders_app.sessions s ON s.id = d.session_id WHERE s.user_id = $1`, [ownerId]);
+  // Firebase only takes text.
+  const data = {
+    id: String(id), time: String(content.time), message, sensitive: String(sensitive), silent: String(silent),
+  };
   for (const { token, kind } of devices) {
     if (kind === 'fcm' && !serviceAccount) continue;
+    // High priority gets through while the phone sleeps.
+    const send = () => kind === 'fcm' ? sendFcm(token, 'HIGH', data) : sendWeb(token, notification);
     // Not awaited: a slow device must not hold up the reminder.
-    sendToDevice(kind, token, notification).catch(err => console.error('A push failed:', err));
+    sendToDevice(token, send, () => isUnread(id)).catch(err => console.error('A push failed:', err));
   }
 }

@@ -43,6 +43,7 @@ class ReminderActivity : FlutterActivity() {
                     }
                     "forget" -> {
                         app.messageKey = null
+                        app.forgetCleared()
                         result.success(null)
                     }
                     "hasKey" -> result.success(app.messageKey != null)
@@ -58,6 +59,10 @@ class ReminderActivity : FlutterActivity() {
                             call.argument("id")!!, call.argument("title")!!, call.argument("body")!!,
                             sensitive = call.argument("sensitive")!!, silent = call.argument("silent")!!,
                         )
+                        result.success(null)
+                    }
+                    "clearRead" -> {
+                        app.clearRead(call.argument<List<Int>>("keep")!!.toSet(), call.argument("through")!!)
                         result.success(null)
                     }
                     "hideText" -> {

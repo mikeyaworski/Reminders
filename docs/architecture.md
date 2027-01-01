@@ -46,6 +46,10 @@ The live connection is a stream of server-sent events, `GET /api/events`. Device
 which notification they saw last, and get what they missed. The last 100 per person
 are kept.
 
+Once a notification is read or deleted, computers and open pages take it away when the
+event `changed` makes them load the list again. Phones get an invisible push with the IDs.
+Browsers don't allow those, so theirs stay until the page is open.
+
 ## API
 
 All under `/api`, as JSON. Apps send a token, browsers a cookie.

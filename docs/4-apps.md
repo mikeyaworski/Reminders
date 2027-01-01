@@ -80,6 +80,10 @@ pop-up:
 The tray icon on Windows and the menu bar icon on macOS have a dot while there are
 unread reminders. Opening the app on any device marks new ones as read, on all devices.
 
+Reading or deleting a reminder on one device also takes its notification away on the
+others. A sleeping Android phone may take a while. Browsers, iPads and iPhones only do it
+while the page is open, as they can't be told without showing another notification.
+
 To keep one for later, choose **Mark as unread** under **Past**. It then stays unread
 until you mark it as read or delete it.
 

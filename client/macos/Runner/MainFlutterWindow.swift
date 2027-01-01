@@ -84,6 +84,11 @@ class MainFlutterWindow: NSWindow {
           ) { problem in
             result(problem.map { FlutterError(code: "notify", message: $0, details: nil) })
           }
+        case "clearRead":
+          let args = call.arguments as? [String: Any]
+          Notifier.shared.clearRead(
+            keep: Set(args?["keep"] as? [Int] ?? []), through: args?["through"] as? Int ?? 0)
+          result(nil)
         case "openLink":
           let link = URL(string: call.arguments as? String ?? "")
           let web = link?.scheme == "https" || link?.scheme == "http"

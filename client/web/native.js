@@ -17,6 +17,15 @@ window.reminders = {
   seal: box.seal,
   open: async list => JSON.stringify(await box.open(JSON.parse(list))),
 
+  // Takes away the notifications up to the given one, apart from those to keep.
+  async clearRead(keep, through) {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    for (const notification of await registration?.getNotifications() ?? []) {
+      const id = Number(notification.tag.match(/^reminder-(\d+)$/)?.[1]);
+      if (id <= through && !JSON.parse(keep).includes(id)) notification.close();
+    }
+  },
+
   // Returns the subscription, or why there is none.
   async subscribe(key, ask) {
     if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {

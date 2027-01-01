@@ -40,6 +40,22 @@ int GetInt(const flutter::EncodableValue* args, const char* key) {
   return 0;
 }
 
+std::set<int> GetInts(const flutter::EncodableValue* args, const char* key) {
+  std::set<int> ints;
+  if (const auto* map = std::get_if<flutter::EncodableMap>(args)) {
+    auto it = map->find(flutter::EncodableValue(key));
+    if (it != map->end()) {
+      if (const auto* list =
+              std::get_if<flutter::EncodableList>(&it->second)) {
+        for (const auto& value : *list) {
+          if (const auto* n = std::get_if<int32_t>(&value)) ints.insert(*n);
+        }
+      }
+    }
+  }
+  return ints;
+}
+
 bool GetBool(const flutter::EncodableValue* args, const char* key) {
   if (const auto* map = std::get_if<flutter::EncodableMap>(args)) {
     auto it = map->find(flutter::EncodableValue(key));
@@ -197,6 +213,10 @@ void FlutterWindow::SetUpChannel() {
       } else {
         result->Error("notify", "Windows refused the notification.");
       }
+    } else if (method == "clearRead") {
+      tray_->ClearRead(GetInts(call.arguments(), "keep"),
+                       GetInt(call.arguments(), "through"));
+      result->Success();
     } else if (method == "isOpen") {
       result->Success(flutter::EncodableValue(IsOpen()));
     } else if (method == "showUnread") {

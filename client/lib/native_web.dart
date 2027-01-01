@@ -30,6 +30,8 @@ external JSPromise<JSString> _seal(String text);
 external JSPromise<JSString> _open(String list);
 @JS('reminders.hideText')
 external JSPromise<JSAny?> _hideText(bool on);
+@JS('reminders.clearRead')
+external JSPromise<JSAny?> _clearRead(String keep, int through);
 @JS('reminders.subscribe')
 external JSPromise<JSString> _subscribe(String key, bool ask);
 
@@ -69,6 +71,10 @@ Future<void> notify(
   bool canRead = false,
   bool hasLink = false,
 }) async {}
+
+/// Takes away the notifications up to [through], apart from those to [keep].
+Future<void> clearRead({required Set<int> keep, required int through}) =>
+    _clearRead(jsonEncode([...keep]), through).toDart;
 
 @JS('document.hasFocus')
 external bool _hasFocus();

@@ -78,6 +78,13 @@ Future<void> notify(
   'hasLink': hasLink,
 });
 
+/// Takes away the notifications up to [through], apart from those to [keep].
+Future<void> clearRead({required Set<int> keep, required int through}) =>
+    _channel.invokeMethod('clearRead', {
+      'keep': [...keep],
+      'through': through,
+    });
+
 /// Whether the user has the app in front of them. The desktop apps ask the
 /// system, as they also run without a window.
 Future<bool> isOpen() async => _android

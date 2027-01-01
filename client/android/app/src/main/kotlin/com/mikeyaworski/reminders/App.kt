@@ -16,6 +16,7 @@ import com.google.firebase.FirebaseOptions
 private const val CHANNEL = "reminders"
 private const val SILENT_CHANNEL = "silent"
 const val HIDDEN_TEXT = "Open the app to read it."
+private const val CLEARED = "cleared"
 private val FIREBASE_KEYS = listOf("projectId", "senderId", "appId", "apiKey")
 
 /** Also runs when a push notification starts the app in the background. */
@@ -124,6 +125,36 @@ class App : Application() {
         shown[id] = content
         post(id, content, isLocked(), again = false)
     }
+
+    /** Takes away the notifications up to [through], apart from the ones in [keep]. */
+    @Synchronized
+    fun clearRead(keep: Set<Int>, through: Int) {
+        val manager = getSystemService(NotificationManager::class.java)
+        // 0 is the test.
+        manager.activeNotifications.map { it.id }.filter { it in 1..through && it !in keep }.forEach {
+            manager.cancel(it)
+            shown.remove(it)
+        }
+    }
+
+    /** Takes away what was read on another device, also if its own push only comes later. */
+    @Synchronized
+    fun clearPushed(ids: List<Int>) {
+        val manager = getSystemService(NotificationManager::class.java)
+        ids.forEach {
+            manager.cancel(it)
+            shown.remove(it)
+        }
+        val all = (cleared() + ids.map { "$it" }).distinct().takeLast(300)
+        store.edit().putString(CLEARED, all.joinToString(",")).apply()
+    }
+
+    fun wasCleared(id: Int) = "$id" in cleared()
+
+    /** Another server counts from the start again. */
+    fun forgetCleared() = store.edit().remove(CLEARED).apply()
+
+    private fun cleared() = store.getString(CLEARED, null)?.split(",") ?: emptyList()
 
     @Synchronized
     private fun updateShown(locked: Boolean, which: (Content) -> Boolean) {
