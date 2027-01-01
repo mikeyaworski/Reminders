@@ -7,6 +7,7 @@
 | You, logged in on your device | yes | yes | yes |
 | Someone with a copy of the database | no | no | yes |
 | The running server, and whoever controls it | no | yes | yes |
+| Cloudflare, which the traffic passes through | no | yes | yes |
 | Firebase and browser push services | no | when one is sent | no |
 
 A copy of the database also shows how many reminders each person has, when their
