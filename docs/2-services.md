@@ -11,11 +11,21 @@ Collect these for the next step:
 ## Supabase
 
 Use a new project or the one you have. The server only touches its own schema,
-`reminders_app`.
+`reminders_app`. For a new project, generate a password, save it, and turn off
+**Enable Data API**; the app doesn't use it.
 
-1. Choose **Connect > Session pooler** and note the address, without anything from a
-   `?` on.
-2. Under **Database > Settings > SSL Configuration**, download the certificate.
+1. Click the green **Connect** button at the top of the project, and choose
+   **Direct (Connection string)**.
+2. Below that, select **Session pooler** as the method, not the direct connection or
+   the transaction pooler. Copy the address, without anything from a `?` on:
+
+   ```
+   postgresql://postgres.<project>:[YOUR-PASSWORD]@<...>.pooler.supabase.com:5432/postgres
+   ```
+
+3. Open **Database** in the sidebar, then **Settings**. Under **SSL Configuration**,
+   click **Download Certificate**. With it, the server can tell that it talks to the
+   real database.
 
 ## Cloudflare
 
