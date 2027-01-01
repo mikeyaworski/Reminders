@@ -1,0 +1,71 @@
+package com.remindersapp.reminders
+
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.app.Notification
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+
+private const val CHANNEL = "reminders"
+private val FIREBASE_KEYS = listOf("projectId", "senderId", "appId", "apiKey")
+
+/** Also runs when a push notification starts the app in the background. */
+class App : Application() {
+    val store by lazy { getSharedPreferences("reminders", Context.MODE_PRIVATE)!! }
+
+    override fun onCreate() {
+        super.onCreate()
+        val channel = NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH)
+        channel.enableVibration(true)
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+
+        val saved = FIREBASE_KEYS.associateWith { store.getString(it, null) ?: return }
+        startFirebase(saved)
+    }
+
+    /** Uses the project that the server named, rather than one built into the app. */
+    fun useFirebase(options: Map<String, String>) {
+        val changed = FIREBASE_KEYS.any { store.getString(it, null) != options[it] }
+        if (!changed && FirebaseApp.getApps(this).isNotEmpty()) return
+        store.edit().apply { FIREBASE_KEYS.forEach { putString(it, options.getValue(it)) } }.apply()
+        FirebaseApp.getApps(this).forEach { it.delete() }
+        startFirebase(options)
+    }
+
+    private fun startFirebase(options: Map<String, String>) {
+        FirebaseApp.initializeApp(
+            this,
+            FirebaseOptions.Builder()
+                .setProjectId(options.getValue("projectId"))
+                .setGcmSenderId(options.getValue("senderId"))
+                .setApplicationId(options.getValue("appId"))
+                .setApiKey(options.getValue("apiKey"))
+                .build(),
+        )
+    }
+
+    fun notify(id: Int, title: String, body: String, time: Long = System.currentTimeMillis()) {
+        val open = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_bell)
+            .setColor(0xFF3B8CFF.toInt())
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setWhen(time)
+            .setShowWhen(true)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(id, notification)
+    }
+}

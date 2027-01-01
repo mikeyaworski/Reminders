@@ -1,0 +1,18 @@
+# Production, with the database at Supabase:
+# docker compose -f docker-compose.prod.yml up -d --build
+# Put a reverse proxy with HTTPS in front of it.
+name: reminders-prod
+services:
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+      target: server
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    env_file: server/.env
+    ports:
+      - "127.0.0.1:4000:4000"

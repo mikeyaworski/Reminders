@@ -1,0 +1,283 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../api.dart';
+import '../app_model.dart';
+import '../times.dart';
+import 'format.dart';
+import 'theme.dart';
+
+const _units = {
+  'minutes': 60,
+  'hours': 3600,
+  'days': 86400,
+  'weeks': 604800,
+  'seconds': 1,
+};
+
+enum _End { never, date, count }
+
+/// Creates a reminder, or changes [reminder].
+class EditDialog extends StatefulWidget {
+  final AppModel app;
+  final Reminder? reminder;
+  const EditDialog({super.key, required this.app, this.reminder});
+  @override
+  State<EditDialog> createState() => _EditDialogState();
+}
+
+class _EditDialogState extends State<EditDialog> {
+  late final _old = widget.reminder;
+  late final _message = TextEditingController(text: _old?.message);
+  late final _time = TextEditingController(
+    text: _old == null ? '' : typedTime(fromEpoch(_old.time)),
+  );
+  late bool _repeat = _old?.interval != null;
+  late final (int, String) _split = splitInterval(_old?.interval ?? 86400);
+  late final _every = TextEditingController(text: '${_split.$1}');
+  late String _unit = _split.$2;
+  late _End _end = _old?.endTime != null
+      ? _End.date
+      : _old?.maxOccurrences != null
+      ? _End.count
+      : _End.never;
+  late final _endTime = TextEditingController(
+    text: _old?.endTime == null ? '' : typedTime(fromEpoch(_old!.endTime!)),
+  );
+  late final _count = TextEditingController(
+    text: '${_old?.maxOccurrences ?? 10}',
+  );
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    for (final c in [_message, _time, _every, _endTime, _count]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  /// New reminders can have several times, separated by commas.
+  List<DateTime?> _times() {
+    final now = DateTime.now();
+    final parts = _old == null ? _time.text.split(',') : [_time.text];
+    return [
+      for (final p in parts)
+        if (p.trim().isNotEmpty) parseTime(p, now),
+    ];
+  }
+
+  Future<void> _save() async {
+    if (_busy) return;
+    String? error;
+    final now = DateTime.now();
+    final times = _times();
+    final every = int.tryParse(_every.text.trim()) ?? 0;
+    final end = parseTime(_endTime.text, now);
+    final count = int.tryParse(_count.text.trim()) ?? 0;
+    final interval = _repeat ? every * _units[_unit]! : null;
+    if (_message.text.trim().isEmpty) {
+      error = 'Enter a message.';
+    } else if (times.isEmpty || times.contains(null)) {
+      error = 'Enter a time, such as "20 min", "6:30 pm" or "tomorrow 9:00".';
+    } else if (!_repeat && times.any((t) => t!.isBefore(now))) {
+      error = 'That time has already passed.';
+    } else if (_repeat && interval! < 5) {
+      error = 'Repeat at most every 5 seconds.';
+    } else if (_repeat && _end == _End.date && end == null) {
+      error = 'Enter when to stop, such as "2 weeks" or "2027-01-31 18:00".';
+    } else if (_repeat && _end == _End.count && count < 1) {
+      error = 'Enter how many times to repeat.';
+    }
+    if (error != null) return setState(() => _error = error);
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      for (final time in times) {
+        await widget.app.put({
+          'message': _message.text,
+          'time': toEpoch(time!),
+          'interval': interval,
+          'end_time': _repeat && _end == _End.date ? toEpoch(end!) : null,
+          'max_occurrences': _repeat && _end == _End.count ? count : null,
+        }, id: _old?.id);
+      }
+      if (mounted) Navigator.pop(context);
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = e.message;
+        });
+      }
+    }
+  }
+
+  Future<void> _pick(TextEditingController field) async {
+    final now = DateTime.now();
+    final start = parseTime(field.text, now) ?? now;
+    final day = await showDatePicker(
+      context: context,
+      initialDate: start,
+      firstDate: start.isBefore(now) ? start : now,
+      lastDate: DateTime(now.year + 50),
+    );
+    if (day == null || !mounted) return;
+    final clock = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(start),
+    );
+    if (clock == null) return;
+    setState(
+      () => field.text = typedTime(
+        DateTime(day.year, day.month, day.day, clock.hour, clock.minute),
+      ),
+    );
+  }
+
+  Widget _timeField(
+    TextEditingController field,
+    String label,
+    List<DateTime?> times,
+  ) => TextField(
+    controller: field,
+    onChanged: (_) => setState(() {}),
+    onSubmitted: (_) => _save(),
+    decoration: InputDecoration(
+      labelText: label,
+      hintText: '20 min, 6:30 pm, tomorrow 9:00',
+      // Shows how the text was understood.
+      helperText: times.isEmpty
+          ? ' '
+          : times.contains(null)
+          ? 'Keep typing…'
+          : times.map((t) => formatTime(context, t!)).join(', '),
+      suffixIcon: IconButton(
+        tooltip: 'Pick a date and time',
+        icon: const Icon(Icons.calendar_month_outlined),
+        onPressed: () => _pick(field),
+      ),
+    ),
+  );
+
+  Widget _number(TextEditingController field, String label) => SizedBox(
+    width: 90,
+    child: TextField(
+      controller: field,
+      keyboardType: TextInputType.number,
+      onSubmitted: (_) => _save(),
+      decoration: InputDecoration(labelText: label),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(_old == null ? 'New reminder' : 'Edit reminder'),
+    scrollable: true,
+    content: SizedBox(
+      width: 420,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          const SizedBox(height: 0),
+          TextField(
+            controller: _message,
+            autofocus: _old == null,
+            maxLength: 1024,
+            minLines: 1,
+            maxLines: 5,
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(
+              labelText: 'Remind me to',
+              counterText: '',
+            ),
+          ),
+          _timeField(_time, _repeat ? 'First time' : 'When', _times()),
+          if (_old == null)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final t in const ['10 min', '1 hour', 'tomorrow 9:00'])
+                  ActionChip(
+                    label: Text(t),
+                    onPressed: () => setState(() => _time.text = t),
+                  ),
+              ],
+            ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Repeat'),
+            value: _repeat,
+            onChanged: (on) => setState(() => _repeat = on),
+          ),
+          if (_repeat) ...[
+            Row(
+              spacing: 12,
+              children: [
+                _number(_every, 'Every'),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _unit,
+                    items: [
+                      for (final u in _units.keys)
+                        DropdownMenuItem(value: u, child: Text(u)),
+                    ],
+                    onChanged: (u) => setState(() => _unit = u!),
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              spacing: 12,
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<_End>(
+                    initialValue: _end,
+                    decoration: const InputDecoration(labelText: 'Stop'),
+                    items: const [
+                      DropdownMenuItem(value: _End.never, child: Text('Never')),
+                      DropdownMenuItem(
+                        value: _End.date,
+                        child: Text('At a time'),
+                      ),
+                      DropdownMenuItem(
+                        value: _End.count,
+                        child: Text('After a number of times'),
+                      ),
+                    ],
+                    onChanged: (e) => setState(() => _end = e!),
+                  ),
+                ),
+                if (_end == _End.count) _number(_count, 'Times'),
+              ],
+            ),
+            if (_end == _End.date)
+              _timeField(_endTime, 'Stop at', [
+                if (_endTime.text.trim().isNotEmpty)
+                  parseTime(_endTime.text, DateTime.now()),
+              ]),
+          ],
+          if (_error != null)
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: _busy ? null : () => Navigator.pop(context),
+        style: TextButton.styleFrom(foregroundColor: Grays.faint),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(onPressed: _busy ? null : _save, child: const Text('Save')),
+    ],
+  );
+}

@@ -1,0 +1,136 @@
+import { createSign } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
+import * as webPush from 'web-push';
+import { pool } from './db.ts';
+import { emit, type Notification } from './events.ts';
+
+// The files from Firebase, as Base64.
+const readJson = (base64: string | undefined) => base64 ? JSON.parse(Buffer.from(base64, 'base64').toString()) : null;
+
+const serviceAccount = readJson(process.env.FIREBASE_SERVICE_ACCOUNT);
+const googleServices = readJson(process.env.GOOGLE_SERVICES);
+const PACKAGE = 'com.remindersapp.reminders';
+
+/** What the Android app needs to register with Firebase. None of it is secret. */
+function getFirebaseOptions() {
+  if (!serviceAccount || !googleServices) return null;
+  const client = googleServices.client.find((c: any) =>
+    c.client_info.android_client_info?.package_name === PACKAGE);
+  if (!client) throw new Error(`GOOGLE_SERVICES has no Android app named ${PACKAGE}`);
+  return {
+    projectId: googleServices.project_info.project_id,
+    senderId: googleServices.project_info.project_number,
+    appId: client.client_info.mobilesdk_app_id,
+    apiKey: client.api_key[0].current_key,
+  };
+}
+
+let vapid: { publicKey: string, privateKey: string };
+export let pushConfig: { vapidPublicKey: string, firebase: ReturnType<typeof getFirebaseOptions> };
+
+export async function setUpPush(): Promise<void> {
+  // Made once. Browsers only accept pushes signed with the key they signed up with.
+  await pool.query(
+    `INSERT INTO reminders_app.settings (key, value) VALUES ('vapid', $1) ON CONFLICT DO NOTHING`,
+    [JSON.stringify(webPush.generateVAPIDKeys())]);
+  const { rows } = await pool.query(`SELECT value FROM reminders_app.settings WHERE key = 'vapid'`);
+  vapid = rows[0].value;
+  pushConfig = { vapidPublicKey: vapid.publicKey, firebase: getFirebaseOptions() };
+  if (!pushConfig.firebase) console.log('Firebase is not set up, so Android gets no push notifications.');
+}
+
+let accessToken = { value: '', expires: 0 };
+
+async function getAccessToken(): Promise<string> {
+  if (accessToken.expires > Date.now()) return accessToken.value;
+  const now = Math.floor(Date.now() / 1000);
+  const encode = (data: unknown) => Buffer.from(JSON.stringify(data)).toString('base64url');
+  const unsigned = `${encode({ alg: 'RS256', typ: 'JWT' })}.${encode({
+    iss: serviceAccount.client_email,
+    scope: 'https://www.googleapis.com/auth/firebase.messaging',
+    aud: 'https://oauth2.googleapis.com/token',
+    iat: now,
+    exp: now + 3600,
+  })}`;
+  const signature = createSign('RSA-SHA256').update(unsigned).sign(serviceAccount.private_key, 'base64url');
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion: `${unsigned}.${signature}`,
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw new Error(`Google login failed: ${res.status} ${await res.text()}`);
+  const body = await res.json() as { access_token: string, expires_in: number };
+  accessToken = { value: body.access_token, expires: Date.now() + (body.expires_in - 300) * 1000 };
+  return accessToken.value;
+}
+
+type Result = 'sent' | 'gone' | 'retry';
+
+async function sendFcm(token: string, { id, time, message }: Notification): Promise<Result> {
+  const res = await fetch(`https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${await getAccessToken()}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: {
+        token,
+        // High priority gets through while the phone sleeps.
+        android: { priority: 'HIGH' },
+        data: { id: String(id), time: String(time), message },
+      },
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (res.ok) return 'sent';
+  const text = await res.text();
+  if (text.includes('UNREGISTERED')) return 'gone';
+  console.error(`Firebase refused a notification: ${res.status} ${text}`);
+  return res.status === 429 || res.status >= 500 ? 'retry' : 'sent';
+}
+
+async function sendWeb(subscription: string, notification: Notification): Promise<Result> {
+  try {
+    await webPush.sendNotification(JSON.parse(subscription), JSON.stringify(notification), {
+      vapidDetails: { subject: process.env.VAPID_SUBJECT || 'mailto:reminders@example.com', ...vapid },
+      urgency: 'high',
+      timeout: 15_000,
+    });
+    return 'sent';
+  } catch (err: any) {
+    if (err.statusCode === 404 || err.statusCode === 410) return 'gone';
+    console.error('A browser push failed:', err.statusCode ?? '', err.body ?? err.message);
+    return !err.statusCode || err.statusCode === 429 || err.statusCode >= 500 ? 'retry' : 'sent';
+  }
+}
+
+async function sendToDevice(kind: string, token: string, notification: Notification): Promise<void> {
+  for (const wait of [5_000, 30_000, 120_000, 0]) {
+    let result: Result = 'retry';
+    try {
+      result = await (kind === 'fcm' ? sendFcm(token, notification) : sendWeb(token, notification));
+    } catch (err) {
+      console.error('A push failed:', err);
+    }
+    if (result === 'gone') await pool.query('DELETE FROM reminders_app.devices WHERE token = $1', [token]);
+    if (result !== 'retry') return;
+    if (wait) await sleep(wait);
+  }
+}
+
+/** Takes the place of sending a Discord message. */
+export async function sendNotification(ownerId: number, message: string): Promise<void> {
+  const { rows: [notification] } = await pool.query<Notification>(
+    `INSERT INTO reminders_app.notifications (owner_id, time, message) VALUES ($1, $2, $3)
+     RETURNING id, time, message`, [ownerId, Math.floor(Date.now() / 1000), message]);
+  emit(ownerId, 'fired', notification);
+  const { rows: devices } = await pool.query<{ token: string, kind: string }>(
+    `SELECT d.token, d.kind FROM reminders_app.devices d
+     JOIN reminders_app.sessions s ON s.id = d.session_id WHERE s.user_id = $1`, [ownerId]);
+  for (const { token, kind } of devices) {
+    if (kind === 'fcm' && !serviceAccount) continue;
+    // Not awaited: a slow device must not hold up the reminder.
+    sendToDevice(kind, token, notification).catch(err => console.error('A push failed:', err));
+  }
+}

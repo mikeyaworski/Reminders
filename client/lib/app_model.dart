@@ -1,0 +1,276 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+
+import 'api.dart';
+import 'native.dart' as native;
+
+/// Everything the screens show, kept up to date by the server's events.
+class AppModel extends ChangeNotifier with WidgetsBindingObserver {
+  List<Reminder> reminders = [];
+  List<Fired> history = [];
+  bool signedIn = false, loaded = false, online = false;
+
+  /// The address that was last used.
+  String server = '';
+
+  /// Why this device gets no push notifications, if it should.
+  String? pushProblem;
+  bool canAskForPush = false;
+
+  /// Called for reminders that the system can't show a notification for.
+  void Function(String message)? showInApp;
+
+  Api? _api;
+  String? _token;
+
+  /// The newest notification this device knows of.
+  int? _lastId;
+  bool _pushTried = false, _pushBusy = false, _pushOn = false;
+  bool _paused = false;
+
+  /// Goes up to end the current connection.
+  int _run = 0;
+  final _unseen = <Fired>[];
+  Timer? _showUnseen;
+
+  static final _android =
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  Future<void> start() async {
+    WidgetsBinding.instance.addObserver(this);
+    Map<String, dynamic> store = {};
+    try {
+      store = jsonDecode(await native.loadStore() ?? '{}');
+    } catch (e) {
+      debugPrint('The saved login could not be read: $e');
+    }
+    server = native.webServer ?? store['server'] ?? '';
+    _token = store['token'];
+    _lastId = store['lastId'];
+    // Browsers can't see their cookie, so they remember that there is one.
+    if (_token != null || store['signedIn'] == true) _connect();
+    loaded = true;
+    notifyListeners();
+  }
+
+  void _save() => unawaited(
+    native.saveStore(
+      jsonEncode({
+        'server': server,
+        'token': _token,
+        'signedIn': signedIn,
+        'lastId': _lastId,
+      }),
+    ),
+  );
+
+  Future<void> login(String address, String username, String password) async {
+    final to = native.webServer ?? parseServer(address);
+    final api = Api(to, null);
+    try {
+      final result = await api.call('POST', '/login', {
+        'username': username,
+        'password': password,
+        if (kIsWeb) 'cookie': true,
+      });
+      _token = result['token'];
+    } finally {
+      api.close();
+    }
+    server = to;
+    _lastId = null;
+    _connect();
+    _save();
+  }
+
+  Future<void> logout() async {
+    final api = _api;
+    try {
+      // The server then also stops sending push notifications here.
+      await api?.call('POST', '/logout');
+    } on ApiException catch (e) {
+      if (e.status != 401) rethrow;
+    }
+    _forget();
+  }
+
+  void _forget() {
+    _run++;
+    _api?.close();
+    _api = null;
+    _token = _lastId = null;
+    reminders = [];
+    history = [];
+    signedIn = online = _pushTried = _pushOn = canAskForPush = false;
+    pushProblem = null;
+    _save();
+    notifyListeners();
+  }
+
+  void _connect() {
+    _api?.close();
+    _api = Api(server, _token);
+    signedIn = true;
+    unawaited(_listen(++_run));
+    notifyListeners();
+  }
+
+  Future<void> _listen(int run) async {
+    var failures = 0;
+    while (run == _run) {
+      try {
+        if (!_pushTried) unawaited(_setUpPush());
+        await for (final (event, data) in _api!.events(_lastId)) {
+          if (run != _run) return;
+          failures = 0;
+          switch (event) {
+            case 'hello':
+              // Lower if the server's database was replaced.
+              final last = data['last'] as int;
+              if (_lastId == null || _lastId! > last) {
+                _lastId = last;
+                _save();
+              }
+              await refresh();
+              online = true;
+              notifyListeners();
+            case 'changed':
+              await refresh();
+            case 'fired':
+              _onFired(Fired.fromJson(data));
+          }
+        }
+      } catch (e) {
+        if (run != _run) return;
+        if (e is ApiException && e.status == 401) return _forget();
+        debugPrint('Disconnected: $e');
+      }
+      if (run != _run) return;
+      online = false;
+      notifyListeners();
+      await Future<void>.delayed(Duration(seconds: min(30, 1 << failures++)));
+    }
+  }
+
+  void _onFired(Fired fired) {
+    if (fired.id <= (_lastId ?? 0)) return;
+    _lastId = fired.id;
+    _save();
+    if (!history.any((f) => f.id == fired.id)) {
+      history = [fired, ...history];
+      notifyListeners();
+    }
+    if (_pushOn) return;
+    // Waits a moment, to show many missed ones as a single notification.
+    _unseen.add(fired);
+    _showUnseen ??= Timer(const Duration(milliseconds: 300), () {
+      _showUnseen = null;
+      final all = [..._unseen];
+      _unseen.clear();
+      if (all.length > 3) {
+        _show(
+          all.last.id,
+          '${all.length} reminders while you were away',
+          all.map((f) => f.message).join('\n'),
+        );
+      } else {
+        for (final f in all) {
+          _show(f.id, 'Reminder', f.message);
+        }
+      }
+    });
+  }
+
+  void _show(int id, String title, String body) {
+    if (kIsWeb) {
+      showInApp?.call(body);
+    } else {
+      native.notify(id, title, body).catchError((Object e) {
+        showInApp?.call(body);
+      });
+    }
+  }
+
+  Future<void> refresh() async {
+    final api = _api!;
+    final [list, past] = await Future.wait([
+      api.call('GET', '/reminders'),
+      api.call('GET', '/notifications'),
+    ]);
+    if (api != _api) return;
+    reminders = [for (final r in list) Reminder.fromJson(r)]
+      ..sort((a, b) => (a.nextTime ?? 0).compareTo(b.nextTime ?? 0));
+    history = [for (final n in past) Fired.fromJson(n)];
+    notifyListeners();
+  }
+
+  /// Runs next to the connection, as the user may take a while to answer. Tried
+  /// again with the next connection if the server couldn't be reached.
+  Future<void> _setUpPush() async {
+    if (_pushBusy) return;
+    _pushBusy = true;
+    try {
+      await enablePush(ask: false);
+    } catch (e) {
+      debugPrint('Push notifications were not set up: $e');
+    } finally {
+      _pushBusy = false;
+    }
+  }
+
+  /// Browsers only let pages ask after a click.
+  Future<void> enablePush({required bool ask}) async {
+    final api = _api!;
+    final result = await native.setUpPush(
+      await api.call('GET', '/push'),
+      ask: ask,
+    );
+    if (result.token != null) {
+      await api.call('POST', '/devices', {
+        'kind': native.pushKind,
+        'token': result.token,
+      });
+    }
+    if (api != _api) return;
+    _pushTried = true;
+    _pushOn = result.token != null;
+    pushProblem = result.problem;
+    canAskForPush = result.canAsk;
+    notifyListeners();
+  }
+
+  /// Creates a reminder, or changes the one with [id].
+  Future<void> put(Map<String, dynamic> fields, {String? id}) async {
+    id == null
+        ? await _api!.call('POST', '/reminders', fields)
+        : await _api!.call('PUT', '/reminders/$id', fields);
+    await refresh();
+  }
+
+  Future<void> delete(Reminder reminder) async {
+    await _api!.call('DELETE', '/reminders/${reminder.id}');
+    reminders = [...reminders]..removeWhere((r) => r.id == reminder.id);
+    notifyListeners();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Android wakes the app with push notifications, and a connection in the
+    // background would only use up the battery. Elsewhere it has to stay.
+    if (!_android || !signedIn) return;
+    if (state == AppLifecycleState.paused) {
+      _paused = true;
+      _run++;
+      _api?.close();
+    } else if (state == AppLifecycleState.resumed && _paused) {
+      _paused = false;
+      // Permissions may have been changed in the meantime.
+      _pushTried = false;
+      _connect();
+    }
+  }
+}

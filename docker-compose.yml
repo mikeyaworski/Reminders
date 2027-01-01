@@ -1,0 +1,66 @@
+# Local development: docker compose up --build
+# Only reachable from this computer. Nothing of this computer is shared with the
+# containers; the database is in a volume of its own.
+services:
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+      target: server
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    env_file: server/.env
+    environment:
+      DATABASE_URL: postgresql://reminders:reminders@db:5432/reminders
+    ports:
+      - "127.0.0.1:4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:15
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: reminders
+      POSTGRES_PASSWORD: reminders
+      POSTGRES_DB: reminders
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U reminders
+      interval: 2s
+      retries: 30
+
+  # docker compose run --rm --build test
+  test:
+    profiles: [test]
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+      target: test
+    init: true
+    environment:
+      TEST_DATABASE_URL: postgresql://reminders:reminders@test-db:5432/reminders
+    depends_on:
+      test-db:
+        condition: service_healthy
+
+  test-db:
+    profiles: [test]
+    image: postgres:15
+    environment:
+      POSTGRES_USER: reminders
+      POSTGRES_PASSWORD: reminders
+      POSTGRES_DB: reminders
+    tmpfs: /var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U reminders
+      interval: 2s
+      retries: 30
+
+volumes:
+  db:

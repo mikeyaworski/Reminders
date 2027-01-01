@@ -1,0 +1,28 @@
+{
+  "name": "reminders-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/index.ts",
+    "set-password": "node src/set-password.ts",
+    "check": "tsc",
+    "test": "node --test --test-concurrency=1 test/*.test.ts"
+  },
+  "dependencies": {
+    "cron": "4.4.2",
+    "express": "5.3.0",
+    "pg": "8.23.1",
+    "web-push": "4.0.0"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
+    "@types/web-push": "3.6.4",
+    "typescript": "7.0.2"
+  }
+}

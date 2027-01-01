@@ -1,0 +1,2 @@
+# The same line endings everywhere, also in Docker images built on Windows.
+* text=auto eol=lf

@@ -1,0 +1,137 @@
+# Builds the apps and tests the server. Pushing a tag such as v1.0.0 also
+# publishes the apps as a GitHub release.
+name: Build
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: 3.50.4
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that no package is newer than 14 days
+        run: node check-package-ages.mjs
+      - name: Test
+        run: |
+          cp server/.env.example server/.env
+          docker compose run --rm --build test
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Flutter
+        run: |
+          git clone -q --depth 1 -b $FLUTTER_VERSION https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build
+        working-directory: client
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter build macos --release
+          app=build/macos/Build/Products/Release/reminders.app
+          codesign --verify --deep --strict "$app"
+          mkdir dmg
+          mv "$app" dmg/Reminders.app
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname Reminders -srcfolder dmg -format UDZO reminders.dmg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: client/reminders.dmg
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Flutter
+        run: |
+          git clone -q --depth 1 -b $FLUTTER_VERSION https://github.com/flutter/flutter.git /c/flutter
+          echo 'C:\flutter\bin' >> "$GITHUB_PATH"
+      - name: Build and test
+        working-directory: client
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter analyze
+          flutter test
+          flutter build windows --release
+      - name: Pack
+        working-directory: client
+        shell: pwsh
+        run: |
+          Rename-Item build/windows/x64/runner/Release Reminders
+          Compress-Archive build/windows/x64/runner/Reminders reminders.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: client/reminders.zip
+
+  # Only for releases, as it needs the signing key. For your own phone, build it
+  # on your computer; see README.md.
+  android:
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: microsoft
+          java-version: 21
+      - name: Install Flutter
+        run: |
+          git clone -q --depth 1 -b $FLUTTER_VERSION https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      # Android only installs an update that has the same signature as the app
+      # it replaces, so releases must always use the same key.
+      - name: Signing key
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+        run: |
+          [ -n "$KEY" ] || { echo "Add the secrets ANDROID_KEY and ANDROID_KEY_PASSWORD; see README.md"; exit 1; }
+          echo "$KEY" | base64 -di > "$RUNNER_TEMP/release.jks"
+          echo "ANDROID_KEY_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      - name: Build
+        working-directory: client
+        env:
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter build apk --release --target-platform android-arm64
+          mv build/app/outputs/flutter-apk/app-release.apk reminders.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: client/reminders.apk
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [server, macos, windows, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --title "Reminders $GITHUB_REF_NAME" --generate-notes reminders.*
