@@ -144,7 +144,7 @@ class _PastListState extends State<PastList>
 
   Widget _markButton(Set<int> ids, bool unread) => SmallButton(
     tooltip: unread ? 'Mark as unread' : 'Mark as read',
-    icon: unread ? Icons.undo_rounded : Icons.check_rounded,
+    icon: unread ? Icons.mail_outline_rounded : Icons.drafts_outlined,
     onPressed: () => widget.onMark(ids, unread),
   );
 
