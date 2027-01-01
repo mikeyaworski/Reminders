@@ -14,6 +14,9 @@ A copy of the database also shows how many reminders each person has, when their
 devices last connected, and push addresses. Those are useless without the server's
 Firebase and Web Push keys.
 
+With [Tailscale](tailscale.md) in place of Cloudflare, the traffic is only decrypted on
+the Raspberry Pi.
+
 The server has to know the times, as it decides when a reminder is due.
 
 ## How it works

@@ -5,7 +5,7 @@ Collect these for the next step:
 | From | What |
 |---|---|
 | Supabase | Database address, and a certificate file |
-| Cloudflare | Tunnel token |
+| Cloudflare, or [Tailscale](tailscale.md) without a domain | Tunnel token |
 | Firebase, for Android | Two JSON files |
 
 ## Supabase
@@ -29,8 +29,10 @@ Use a new project or the one you have. The server only touches its own schema,
 
 ## Cloudflare
 
-The tunnel makes the Raspberry Pi reachable without opening a port at home. It needs
-a domain on Cloudflare.
+**No domain on Cloudflare?** Skip this part and use [Tailscale](tailscale.md) instead.
+
+The tunnel makes the Raspberry Pi reachable without opening a port at home. The whole
+domain has to use Cloudflare's nameservers, but can stay at another registrar.
 
 1. Open **Networking > Tunnels** and choose **Create a tunnel**. Don't reuse the
    tunnel of another server, such as the bot's: requests would go to either one.
@@ -52,6 +54,6 @@ Skip this without Android.
 4. Under **Project settings > Service accounts**, choose **Generate new private
    key**. This file is a secret.
 
-**Check:** you have an address, a token and up to three files.
+**Check:** you have an address, a token unless you use Tailscale, and up to three files.
 
 Next: [Run it on the Raspberry Pi](3-raspberry-pi.md)

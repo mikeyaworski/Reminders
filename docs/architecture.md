@@ -7,7 +7,7 @@ flowchart LR
     A[Android]
     W[Browsers, iPad]
   end
-  D & A & W -- "HTTPS, live connection" --> C[Cloudflare Tunnel] --> S[Server on the Raspberry Pi]
+  D & A & W -- "HTTPS, live connection" --> C[Cloudflare Tunnel or Tailscale] --> S[Server on the Raspberry Pi]
   S --> P[(Postgres at Supabase)]
   S -- push --> F[Firebase] --> A
   S -- push --> B[Browser push services] --> W

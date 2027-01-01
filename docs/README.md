@@ -10,6 +10,8 @@ there, and nothing has to run on your computer.
 3. [Run it on the Raspberry Pi](3-raspberry-pi.md)
 4. [Install the apps](4-apps.md): Windows, Android, macOS, iPad
 
+Without a domain on Cloudflare, use [Tailscale](tailscale.md) for part of steps 2 and 3.
+
 ## Use it
 
 - [Accounts](accounts.md): add friends, passwords, delete someone

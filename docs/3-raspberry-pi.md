@@ -51,8 +51,8 @@ rm -f database.crt google-services.json service-account.json
 nano .env
 ```
 
-In the editor, fill in the address, the token and your email. Save with `Ctrl+O`,
-`Enter`, and leave with `Ctrl+X`.
+In the editor, fill in the address, the token and your email. Without Cloudflare,
+delete its two lines. Save with `Ctrl+O`, `Enter`, and leave with `Ctrl+X`.
 
 **Save the `DATA_KEY` in your password manager.** Without it, the database is
 unreadable. Also delete the private key from Downloads.
@@ -65,6 +65,8 @@ docker compose logs
 ```
 
 It also starts by itself after a reboot.
+
+**Without Cloudflare**, now [set up Tailscale](tailscale.md).
 
 ## Create your account
 
@@ -79,9 +81,3 @@ code.
 [Problems](maintenance.md#problems).
 
 Next: [Install the apps](4-apps.md)
-
----
-
-**Without Cloudflare**, for only your own devices: delete the two Cloudflare lines in
-`.env`, install [Tailscale](https://tailscale.com/download/linux) and run
-`sudo tailscale serve --bg 4000`. It prints the address, for devices with Tailscale.
