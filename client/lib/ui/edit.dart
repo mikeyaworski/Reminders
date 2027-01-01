@@ -13,6 +13,9 @@ const _noMessage = 'Timer is up!';
 
 enum _End { never, date, count }
 
+/// Smaller than usual, so that all of it fits on a phone.
+const _text = TextStyle(fontSize: 14);
+
 /// Creates a reminder, or changes [reminder].
 class EditDialog extends StatefulWidget {
   final AppModel app;
@@ -154,6 +157,7 @@ class _EditDialogState extends State<EditDialog> {
     String label,
     List<DateTime?> times,
   ) => TextField(
+    style: _text,
     controller: field,
     onChanged: (_) => setState(() {}),
     onSubmitted: (_) => _save(),
@@ -172,20 +176,21 @@ class _EditDialogState extends State<EditDialog> {
       helperMaxLines: 10,
       suffixIcon: IconButton(
         tooltip: 'Pick a date and time',
-        icon: const Icon(Icons.calendar_month_outlined),
+        style: IconButton.styleFrom(
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        icon: const Icon(Icons.calendar_month_outlined, size: 20),
         onPressed: () => _pick(field),
       ),
     ),
   );
 
-  Widget _number(TextEditingController field, String label) => SizedBox(
-    width: 90,
-    child: TextField(
-      controller: field,
-      keyboardType: TextInputType.number,
-      onSubmitted: (_) => _save(),
-      decoration: InputDecoration(labelText: label),
-    ),
+  Widget _number(TextEditingController field, String label) => TextField(
+    style: _text,
+    controller: field,
+    keyboardType: TextInputType.number,
+    onSubmitted: (_) => _save(),
+    decoration: InputDecoration(labelText: label),
   );
 
   Widget _option(
@@ -193,27 +198,76 @@ class _EditDialogState extends State<EditDialog> {
     String details,
     bool value,
     ValueChanged<bool> set,
-  ) => CheckboxListTile(
-    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-    controlAffinity: ListTileControlAffinity.leading,
-    title: Text(title),
-    subtitle: Text(details),
-    value: value,
-    onChanged: (on) => setState(() => set(on!)),
-  );
+  ) {
+    void toggle() => setState(() => set(!value));
+    return MergeSemantics(
+      child: InkWell(
+        mouseCursor: clickable,
+        borderRadius: BorderRadius.circular(6),
+        canRequestFocus: false,
+        onTap: toggle,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 10,
+            children: [
+              // As high as the first line of the text, to be level with it.
+              SizedBox(
+                width: 20,
+                height: MediaQuery.textScalerOf(context).scale(14) * 1.4,
+                child: Checkbox(value: value, onChanged: (_) => toggle()),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: _text.copyWith(height: 1.4)),
+                    Text(
+                      details,
+                      style: const TextStyle(fontSize: 12, color: Grays.faint),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => Theme(
+    data: Theme.of(context).copyWith(
+      visualDensity: VisualDensity.compact,
+      inputDecorationTheme: const InputDecorationThemeData(
+        border: OutlineInputBorder(),
+        isDense: true,
+        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        suffixIconConstraints: BoxConstraints(minWidth: 40, minHeight: 40),
+      ),
+    ),
+    child: _dialog(context),
+  );
+
+  Widget _dialog(BuildContext context) => AlertDialog(
+    insetPadding: const EdgeInsets.all(16),
+    titlePadding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+    titleTextStyle: Theme.of(context).textTheme.titleMedium,
+    contentPadding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+    actionsPadding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
     title: Text(_old == null ? 'New reminder' : 'Edit reminder'),
     scrollable: true,
     content: SizedBox(
       width: 420,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
+        spacing: 10,
         children: [
           const SizedBox(height: 0),
           TextField(
+            style: _text,
             controller: _message,
             autofocus: _old == null,
             maxLength: 1024,
@@ -244,33 +298,41 @@ class _EditDialogState extends State<EditDialog> {
               ],
             ),
           SwitchListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-            title: const Text('Repeat'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            title: const Text('Repeat', style: _text),
             value: _repeat,
             onChanged: (on) => setState(() => _repeat = on),
           ),
           if (_repeat) ...[
-            TextField(
-              controller: _every,
-              onChanged: (_) => setState(() {}),
-              onSubmitted: (_) => _save(),
-              autofillHints: null,
-              decoration: InputDecoration(
-                labelText: 'Every',
-                hintText: '2 days, 1h 30m, week',
-                helperText: _every.text.trim().isEmpty
-                    ? ' '
-                    : switch (parseInterval(_every.text)) {
-                        null => 'Keep typing…',
-                        final every => describeInterval(every.inSeconds),
-                      },
-              ),
-            ),
             Row(
-              spacing: 12,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 10,
               children: [
                 Expanded(
+                  child: TextField(
+                    style: _text,
+                    controller: _every,
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) => _save(),
+                    autofillHints: null,
+                    decoration: InputDecoration(
+                      labelText: 'Every',
+                      hintText: '2 days, 1h 30m, week',
+                      helperMaxLines: 2,
+                      helperText: _every.text.trim().isEmpty
+                          ? ' '
+                          : switch (parseInterval(_every.text)) {
+                              null => 'Keep typing…',
+                              final every => describeInterval(every.inSeconds),
+                            },
+                    ),
+                  ),
+                ),
+                Expanded(
                   child: DropdownButtonFormField<_End>(
+                    style: Theme.of(context).textTheme.bodyMedium,
                     mouseCursor: clickable,
                     dropdownMenuItemMouseCursor: clickable,
                     isExpanded: true,
@@ -284,15 +346,15 @@ class _EditDialogState extends State<EditDialog> {
                       ),
                       DropdownMenuItem(
                         value: _End.count,
-                        child: Text('After a number of times'),
+                        child: Text('After a count'),
                       ),
                     ],
                     onChanged: (e) => setState(() => _end = e!),
                   ),
                 ),
-                if (_end == _End.count) _number(_count, 'Times'),
               ],
             ),
+            if (_end == _End.count) _number(_count, 'Times'),
             if (_end == _End.date)
               _timeField(_endTime, 'Stop at', [
                 if (_endTime.text.trim().isNotEmpty)

@@ -72,6 +72,11 @@ void main() {
     expect(find.byTooltip('Silent'), findsNothing);
     await tester.tap(find.byTooltip('Edit'));
     await tester.pumpAndSettle();
+    // Level with the first line, not with the middle of both.
+    expect(
+      tester.getCenter(find.byType(Checkbox).last).dy,
+      moreOrLessEquals(tester.getCenter(find.text('Silent')).dy, epsilon: 1),
+    );
     await tester.tap(find.text('Silent'));
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
