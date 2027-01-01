@@ -16,6 +16,7 @@ class PushService : FirebaseMessagingService() {
             // Missing if the server is older than the app.
             sensitive = data["sensitive"] == "true",
             silent = data["silent"] == "true",
+            pushed = true,
         )
     }
 

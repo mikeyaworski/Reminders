@@ -41,6 +41,7 @@ class App : Application() {
         val time: Long,
         val sensitive: Boolean,
         val silent: Boolean,
+        val pushed: Boolean,
     )
 
     /** What the notifications say, to hide and show it again. Only known while the app runs. */
@@ -117,8 +118,9 @@ class App : Application() {
         time: Long = System.currentTimeMillis(),
         sensitive: Boolean,
         silent: Boolean,
+        pushed: Boolean = false,
     ) {
-        val content = Content(title, body, time, sensitive, silent)
+        val content = Content(title, body, time, sensitive, silent, pushed)
         shown[id] = content
         post(id, content, isLocked(), again = false)
     }
@@ -158,6 +160,11 @@ class App : Application() {
         } else if (hideText || content.sensitive) {
             notification.setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setPublicVersion(build(HIDDEN_TEXT).build())
+        }
+        // Others are tests, or stand for several reminders. While the text is hidden,
+        // there is nothing to have read.
+        if (content.pushed && !hide) {
+            notificationActions(this, id, content.body).forEach { notification.addAction(it) }
         }
         getSystemService(NotificationManager::class.java).notify(id, notification.build())
     }

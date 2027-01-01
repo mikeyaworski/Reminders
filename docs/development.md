@@ -22,7 +22,7 @@
 | `lib/ui` | Screens |
 | `lib/native.dart` | What each platform does itself; see the next rows |
 | `windows/runner` | `crypto.cpp`, `tray.cpp`, `pinned_icons.cpp`, `flutter_window.cpp` |
-| `android/app/src/main/kotlin` | `Crypto.kt`, `PushService.kt`, `ReminderActivity.kt`, `App.kt`, `LauncherIcon.kt`, `Installer.kt` |
+| `android/app/src/main/kotlin` | `Crypto.kt`, `PushService.kt`, `ReminderActivity.kt`, `App.kt`, `LauncherIcon.kt`, `Installer.kt`, `NotificationActions.kt`, `Links.kt` |
 | `macos/Runner` | `MainFlutterWindow.swift`, `AppDelegate.swift`, `SelfUpdate.swift` |
 | `macos/Installer` | Replaces the app during an update |
 | `web` | `crypto.js`, `native.js`, `push.js` |
