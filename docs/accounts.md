@@ -1,16 +1,16 @@
-# 5. Accounts
+# Accounts
 
 Accounts can only be made with an invite code. Each code works once, for a week.
 
 ## Add someone, or yourself
 
-1. On the server:
+1. On the Raspberry Pi:
 
    ```bash
    docker exec reminders npm run invite
    ```
 
-2. They open `https://<address>`, or [the app](6-apps.md), choose **Create an
+2. They open `https://<address>`, or [the app](4-apps.md), choose **Create an
    account** and enter the code with a username and password of their choice.
 
 A friend needs three things from you: the address, a code, and the app. Everyone has
@@ -34,7 +34,3 @@ docker restart reminders
 ```
 
 This also deletes their reminders, at once and for good.
-
-**Check:** you can log in at `https://<address>` and create a reminder.
-
-Next: [Apps](6-apps.md)

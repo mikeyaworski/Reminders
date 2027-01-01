@@ -52,6 +52,7 @@ the key.
 
 - Accounts need an invite. After 10 wrong tries, an address waits 15 minutes.
 - Apps refuse plain HTTP, except in private networks.
+- The Raspberry Pi opens no port to the internet; the tunnel connects outwards.
 - The container is read-only, without privileges, and runs as a normal user.
 - Package versions are exact and at least 14 days old; see
   [Development](development.md#packages).

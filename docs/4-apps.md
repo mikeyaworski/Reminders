@@ -1,6 +1,7 @@
-# 6. Apps
+# 4. Install the apps
 
-Every app asks for the server's address once, such as `reminders.example.com`.
+Build these on your computer, which needs [Flutter](https://docs.flutter.dev/install)
+3.50 or later. Each app asks for the server's address once, such as `reminders.example.com`.
 
 ## Windows
 
@@ -43,13 +44,12 @@ To avoid that, see [Releases](development.md#releases).
 Needs macOS 13 or later for **Start at Login**. Without a Mac with Xcode, GitHub can
 build it:
 
-1. Push this repository to GitHub, as a private one if you like.
-2. Open **Actions > Build > Run workflow**.
-3. Download `macos` from the finished run, unpack it, open `reminders.dmg` and drag
+1. In the repository on GitHub, open **Actions > Apps > Run workflow**.
+2. Download `macos` from the finished run, unpack it, open `reminders.dmg` and drag
    the app to Applications.
-4. Open it. macOS refuses, as the app isn't notarized: choose **Open Anyway** under
+3. Open it. macOS refuses, as the app isn't notarized: choose **Open Anyway** under
    System Settings > Privacy & Security.
-5. Log in, allow notifications, and turn on **Start at Login** in the menu bar icon.
+4. Log in, allow notifications, and turn on **Start at Login** in the menu bar icon.
 
 With a Mac: `flutter build macos --release` in `client`. The app is then in
 `build/macos/Build/Products/Release`.
@@ -63,4 +63,4 @@ way. Then choose **Turn on** in the bar at the top.
 **Check**, on each device: create a reminder for `1 minute`, close the window or app,
 and wait for the notification.
 
-Next: [Updates, backups and problems](7-operations.md)
+Done. See also [Accounts](accounts.md) and [Maintenance](maintenance.md).

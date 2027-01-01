@@ -124,12 +124,26 @@ async function sendToDevice(kind: string, token: string, notification: Notificat
   }
 }
 
+/** Keeps trying, so that a reminder isn't lost while the internet is down. */
+async function store(ownerId: number, data: string): Promise<number> {
+  for (;;) {
+    try {
+      const { rows: [{ id }] } = await pool.query(
+        'INSERT INTO reminders_app.notifications (owner_id, data) VALUES ($1, $2) RETURNING id', [ownerId, data]);
+      return id;
+    } catch (err: any) {
+      // The user was deleted, or the data is wrong: that won't change.
+      if (/^2[23]/.test(err.code)) throw err;
+      console.error('A reminder waits for the database:', err.message);
+      await sleep(15_000);
+    }
+  }
+}
+
 /** Takes the place of sending a Discord message. */
 export async function sendNotification(ownerId: number, message: string): Promise<void> {
   const content = { time: Math.floor(Date.now() / 1000), message };
-  const { rows: [{ id }] } = await pool.query(
-    'INSERT INTO reminders_app.notifications (owner_id, data) VALUES ($1, $2) RETURNING id',
-    [ownerId, seal(content)]);
+  const id = await store(ownerId, seal(content));
   const notification: Notification = { id, ...content };
   emit(ownerId, 'fired', notification);
   const { rows: devices } = await pool.query<{ token: string, kind: string }>(

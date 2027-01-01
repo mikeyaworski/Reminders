@@ -1,4 +1,5 @@
-# Local development: docker compose up --build
+# Only for developing; see docs/development.md. To host the server, use
+# deploy/docker-compose.yml.
 # Only reachable from this computer. Nothing of this computer is shared with the
 # containers; the database is in a volume of its own.
 services:
@@ -12,11 +13,13 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    env_file: server/.env
     environment:
       DATABASE_URL: postgresql://reminders:reminders@db:5432/reminders
       # Protects nothing here, and must not be used in production.
       DATA_KEY: bG9jYWwgZGV2ZWxvcG1lbnQga2V5LCBub3Qgc2VjcmU=
+      # Optional, from a file .env in this folder.
+      GOOGLE_SERVICES: ${GOOGLE_SERVICES:-}
+      FIREBASE_SERVICE_ACCOUNT: ${FIREBASE_SERVICE_ACCOUNT:-}
     ports:
       - "127.0.0.1:4000:4000"
     depends_on:

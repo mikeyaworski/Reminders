@@ -24,8 +24,25 @@
 | `macos/Runner` | `MainFlutterWindow.swift`, `AppDelegate.swift` |
 | `web` | `crypto.js`, `native.js`, `push.js` |
 
-After changing the server, run `docker compose up -d --build`. For the app, run
-`flutter run -d windows` in `client`.
+## Run it locally
+
+Optional, and only for trying changes. Uses its own database, not the real one:
+
+```powershell
+docker compose up -d --build
+```
+```powershell
+docker compose exec server npm run invite
+```
+```powershell
+cd client; flutter run -d windows; cd ..
+```
+
+The server's address is `localhost:4000`. Run the first command again after changing
+the server. For the website at http://localhost:4000, first run
+`flutter build web --release --no-web-resources-cdn` in `client`.
+
+`docker compose down -v` stops it and deletes the local database.
 
 ## Tests
 
@@ -63,6 +80,22 @@ npm install --package-lock-only --before=<date two weeks ago> <package>
 ```
 
 npm packages can't run scripts while being installed (`server/.npmrc`).
+
+## Publish the image without GitHub
+
+With Docker Desktop signed in to Docker Hub:
+
+```powershell
+cd client; flutter build web --release --no-web-resources-cdn; cd ..
+```
+```powershell
+docker buildx create --use
+```
+```powershell
+docker buildx build --platform linux/amd64,linux/arm64 -f server/Dockerfile --target server -t mikeyaworski/reminders:latest --push .
+```
+
+The second command is only needed once.
 
 ## Releases
 

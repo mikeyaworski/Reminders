@@ -1,6 +1,4 @@
 .env
-.env.prod
-reminders.tgz
 node_modules/
 *.log
 .DS_Store

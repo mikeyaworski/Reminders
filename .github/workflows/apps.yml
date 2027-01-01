@@ -1,6 +1,6 @@
-# Builds the apps and tests the server. Pushing a tag such as v1.0.0 also
-# publishes the apps as a GitHub release.
-name: Build
+# Builds the apps. Pushing a tag such as v1.0.0 also publishes them as a GitHub
+# release.
+name: Apps
 on:
   push:
     tags: ["v*"]
@@ -17,18 +17,6 @@ defaults:
     shell: bash
 
 jobs:
-  server:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - name: Check that no package is newer than 14 days
-        run: node check-package-ages.mjs
-      - name: Test
-        run: |
-          cp server/.env.example server/.env
-          docker compose run --rm --build test
-
   macos:
     runs-on: macos-latest
     timeout-minutes: 30
@@ -82,7 +70,7 @@ jobs:
           path: client/reminders.zip
 
   # Only for releases, as it needs the signing key. For your own phone, build it
-  # on your computer; see docs/6-apps.md.
+  # on your computer; see docs/4-apps.md.
   android:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
@@ -121,7 +109,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [server, macos, windows, android]
+    needs: [macos, windows, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write

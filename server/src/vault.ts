@@ -1,11 +1,11 @@
 // Encrypts what the server has to read itself, such as the times of reminders,
-// so that the database alone reveals nothing. DATA_KEY is only in server/.env.
+// so that the database alone reveals nothing. DATA_KEY is only in the server's .env.
 // Messages were already encrypted by the devices, and stay unreadable here.
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
 const key = Buffer.from(process.env.DATA_KEY ?? '', 'base64');
 if (key.length !== 32) {
-  console.error('Set DATA_KEY in server/.env to 32 bytes as Base64; npm run new-key makes one.');
+  console.error('Set DATA_KEY in .env to 32 random bytes as Base64; see docs/3-raspberry-pi.md.');
   process.exit(1);
 }
 

@@ -180,6 +180,22 @@ await cleanUp();
 setInterval(() => cleanUp().catch(err => console.error('Cleaning up failed:', err)), 24 * 60 * 60 * 1000);
 await loadReminders();
 
+// A Raspberry Pi has no clock of its own. After a power cut its time is wrong
+// until it reaches the internet, and timers set before that would be late.
+const clockOffset = () => Date.now() - performance.now();
+let offset = clockOffset();
+setInterval(async () => {
+  const change = clockOffset() - offset;
+  if (Math.abs(change) < 2000) return;
+  console.log(`The clock changed by ${Math.round(change / 1000)} s; setting all timers again.`);
+  try {
+    await loadReminders();
+    offset += change;
+  } catch (err) {
+    console.error('Setting the timers failed, and is tried again:', err);
+  }
+}, 5000);
+
 const port = Number(process.env.PORT) || 4000;
 const host = process.env.HOST || '127.0.0.1';
 app.listen(port, host, err => {

@@ -7,15 +7,15 @@ flowchart LR
     A[Android]
     W[Browsers, iPad]
   end
-  D & A & W -- "HTTPS, live connection" --> S[Server: one Node process]
-  S --> P[(Postgres)]
+  D & A & W -- "HTTPS, live connection" --> C[Cloudflare Tunnel] --> S[Server on the Raspberry Pi]
+  S --> P[(Postgres at Supabase)]
   S -- push --> F[Firebase] --> A
   S -- push --> B[Browser push services] --> W
 ```
 
 ## Parts
 
-- **Server**: Node and Express, without a build step. It keeps reminders, decides
+- **Server**: one Node process with Express, in a Docker image. It keeps reminders, decides
   when they are due and notifies devices. It also serves the website.
 - **Database**: only storage. Everything about a reminder is encrypted in it.
 - **App**: one Flutter codebase. Notifications, tray, encryption and key storage are
