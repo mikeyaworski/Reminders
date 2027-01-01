@@ -3,10 +3,14 @@ import { pool } from './db.ts';
 import { open } from './vault.ts';
 
 /** The message is encrypted; devices decrypt it. */
-export type Notification = { id: number, time: number, message: string, sensitive: boolean, silent: boolean };
+export type Notification = {
+  id: number, time: number, message: string, sensitive: boolean, silent: boolean, state: 'new' | 'unread' | 'read',
+};
 
-export const readNotification = ({ id, data }: { id: number, data: string }): Notification => 
-  ({ id, sensitive: false, silent: false, ...open(data) });
+export const readNotification = (
+  { id, data, state }: Pick<Notification, 'id' | 'state'> & { data: string },
+): Notification => 
+  ({ id, sensitive: false, silent: false, ...open(data), state });
 
 // Everything that is connected right now, with the events that have to wait
 // until the missed ones were sent.
@@ -52,7 +56,7 @@ export async function streamEvents(req: Request, res: Response): Promise<void> {
     'SELECT coalesce(max(id), 0) AS last FROM reminders_app.notifications WHERE owner_id = $1', [ownerId]);
   const { rows: missed } = Number.isSafeInteger(after) && after >= 0
     ? await pool.query(
-      `SELECT id, data FROM reminders_app.notifications
+      `SELECT id, data, state FROM reminders_app.notifications
        WHERE owner_id = $1 AND id > $2 AND id <= $3 ORDER BY id`, [ownerId, after, last])
     : { rows: [] };
   res.write(format('hello', { last }));

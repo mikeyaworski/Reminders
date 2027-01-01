@@ -35,19 +35,14 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate, NSMenuD
   }
 
   /// Whether the bell in the menu bar has a dot.
-  private func showUnread(_ on: Bool) {
+  func showUnread(_ on: Bool) {
     statusItem?.button?.image = NSImage(
       systemSymbolName: on ? "bell.badge.fill" : "bell.fill",
       accessibilityDescription: on ? "Reminders, with a new one" : "Reminders")
   }
 
-  /// A silent reminder came, which nothing else draws attention to.
-  func markUnread() {
-    if !(NSApp.isActive && mainFlutterWindow?.isVisible == true) { showUnread(true) }
-  }
-
   override func applicationDidBecomeActive(_ notification: Notification) {
-    if mainFlutterWindow?.isVisible == true { showUnread(false) }
+    (mainFlutterWindow as? MainFlutterWindow)?.opened()
   }
 
   func menuWillOpen(_ menu: NSMenu) {
@@ -72,7 +67,6 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate, NSMenuD
   @objc func open() {
     mainFlutterWindow?.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
-    showUnread(false)
   }
 
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -128,7 +122,7 @@ final class Notifier {
     ) { [weak self] _ in self?.unlocked() }
   }
 
-  private var isLocked: Bool {
+  var isLocked: Bool {
     let session = CGSessionCopyCurrentDictionary() as? [String: Any]
     return sawLock || session?["CGSSessionScreenIsLocked"] as? Bool == true
   }
@@ -138,6 +132,7 @@ final class Notifier {
     let all = hidden
     hidden = []
     for n in all { add(n.id, n.title, n.body, sound: nil, silent: n.silent) { _ in } }
+    NSApp.windows.lazy.compactMap { $0 as? MainFlutterWindow }.first?.opened()
   }
 
   /// Calls back with what went wrong, if anything.
@@ -147,7 +142,6 @@ final class Notifier {
   ) {
     let hide = (hidesText || sensitive) && isLocked
     if hide { hidden.append((id, title, body, silent)) }
-    if silent { (NSApp.delegate as? AppDelegate)?.markUnread() }
     add(
       id, title, hide ? "Unlock this Mac to read it." : body, sound: silent ? nil : .default,
       silent: silent

@@ -38,6 +38,11 @@ CREATE TABLE IF NOT EXISTS reminders_app.notifications (
   data TEXT NOT NULL
 );
 
+-- "new" until someone opens the app, and "unread" if marked so by hand, which
+-- opening the app doesn't change.
+ALTER TABLE reminders_app.notifications ADD COLUMN IF NOT EXISTS
+  state TEXT NOT NULL DEFAULT 'read' CHECK (state IN ('new', 'unread', 'read'));
+
 -- Where to send push notifications. Logging out removes the device.
 CREATE TABLE IF NOT EXISTS reminders_app.devices (
   token TEXT PRIMARY KEY,

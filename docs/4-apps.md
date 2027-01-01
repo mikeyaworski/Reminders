@@ -69,13 +69,20 @@ Tick **Silent** for a reminder that should wait for you without a sound, vibrati
 pop-up:
 
 - **Android**: an icon in the status bar, and an entry in the list of notifications.
-- **Windows**: a red dot on the tray icon until you open the app, and an entry in the
-  notification center. Windows may keep the tray icon behind the **^**; drag it out to
-  see the dot.
-- **macOS**: a dot on the menu bar icon until you open the app, and an entry in
-  Notification Center.
+- **Windows, macOS**: an entry in the notification center, and the
+  [dot](#unread-reminders) that all reminders get.
 - **Browsers, iPad and iPhone**: no sound where the browser supports that, but there may
   still be a pop-up.
+
+## Unread reminders
+
+The tray icon on Windows and the menu bar icon on macOS have a dot while there are
+unread reminders. Opening the app on any device marks new ones as read, on all devices.
+
+To keep one for later, choose **Mark as unread** under **Past**. It then stays unread
+until you mark it as read or delete it.
+
+Windows may keep the tray icon behind the **^**; drag it out to see the dot.
 
 ## Color
 

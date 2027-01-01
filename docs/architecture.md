@@ -58,6 +58,7 @@ All under `/api`, as JSON. Apps send a token, browsers a cookie.
 | `GET /reminders`, `POST /reminders` | List, create |
 | `PUT /reminders/:id`, `DELETE /reminders/:id` | Change, delete |
 | `GET /notifications` | The last 100 that were sent |
+| `PUT /notifications`, `POST /notifications/seen` | Mark some as read or unread, or all new ones up to one as read |
 | `DELETE /notifications?ids=1,2` or `?through=2` | Delete some of them, or all up to one |
 | `GET /events` | The live connection |
 | `GET /push`, `POST /devices` | Settings for push, and registering a device |
@@ -75,5 +76,5 @@ In the schema `reminders_app`; see `server/src/schema.sql`. It runs at every sta
 | `invites` | Unused invite codes, hashed |
 | `sessions` | Logged-in devices, with hashed tokens |
 | `devices` | Push addresses, deleted with their session |
-| `reminders`, `notifications` | Owner, and encrypted data |
+| `reminders`, `notifications` | Owner, and encrypted data. For notifications also whether they were read |
 | `settings` | The encrypted key for Web Push |

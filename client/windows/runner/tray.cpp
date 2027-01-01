@@ -235,10 +235,6 @@ void Tray::SetUnread(bool on) {
   UpdateIcon();
 }
 
-void Tray::Seen() {
-  if (::IsWindowVisible(window_) && !::IsIconic(window_)) SetUnread(false);
-}
-
 void Tray::UpdateIcon() {
   HICON fresh = LoadTrayIcon(icon_id_);
   if (!fresh) return;
@@ -260,11 +256,6 @@ void Tray::UpdateIcon() {
 
 bool Tray::Notify(int id, const std::wstring& title,
                   const std::wstring& body, bool sensitive, bool silent) {
-  if (silent) {
-    const bool open = ::GetForegroundWindow() == window_ &&
-                      ::IsWindowVisible(window_) && !::IsIconic(window_);
-    if (!open) SetUnread(true);
-  }
   if (!locked_ || (!hide_text_ && !sensitive)) {
     return Show(id, title, body, !silent, !silent);
   }

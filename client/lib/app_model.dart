@@ -67,6 +67,7 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> start() async {
     WidgetsBinding.instance.addObserver(this);
+    native.onOpened(_updateUnread);
     Map<String, dynamic> store = {};
     try {
       store = jsonDecode(await native.loadStore() ?? '{}');
@@ -269,6 +270,7 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
         canAskForPush = false;
     pushProblem = null;
     native.forget().ignore();
+    native.showUnread(false);
     _save();
     notifyListeners();
   }
@@ -340,6 +342,7 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
       history = [fired, ...history];
       notifyListeners();
     }
+    unawaited(_updateUnread());
     if (_pushOn) return;
     // Waits a moment, to show many missed ones as a single notification.
     _unseen.add(fired);
@@ -404,6 +407,46 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     fetched = true;
     unreachable = false;
     notifyListeners();
+    unawaited(_updateUnread());
+  }
+
+  /// New reminders count as read once the app is open, on all devices. Also keeps
+  /// the dot of the tray or menu bar icon up to date.
+  Future<void> _updateUnread() async {
+    final api = _api;
+    if (api == null) return;
+    if (history.any((f) => f.isNew) && await native.isOpen()) {
+      if (api != _api) return;
+      final fresh = [
+        for (final f in history)
+          if (f.isNew) f,
+      ];
+      if (fresh.isNotEmpty) {
+        for (final f in fresh) {
+          f.isNew = f.unread = false;
+        }
+        notifyListeners();
+        // If this fails, they are still new in the next list from the server.
+        api.call('POST', '/notifications/seen', {
+          'through': fresh.map((f) => f.id).reduce(max),
+        }).ignore();
+      }
+    }
+    if (api == _api) native.showUnread(history.any((f) => f.unread));
+  }
+
+  /// Marks reminders that went off, on all devices.
+  Future<void> markPast(Set<int> ids, {required bool unread}) async {
+    await _api!.call('PUT', '/notifications', {
+      'ids': [...ids],
+      'unread': unread,
+    });
+    for (final f in history.where((f) => ids.contains(f.id))) {
+      f.isNew = false;
+      f.unread = unread;
+    }
+    notifyListeners();
+    unawaited(_updateUnread());
   }
 
   /// Runs next to the connection, as the user may take a while to answer. Tried
@@ -462,6 +505,7 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     await _api!.call('DELETE', '/notifications?ids=${ids.join(',')}');
     history = [...history]..removeWhere((f) => ids.contains(f.id));
     notifyListeners();
+    unawaited(_updateUnread());
   }
 
   /// Deletes all reminders that went off, up to the newest one in the list.
@@ -471,10 +515,12 @@ class AppModel extends ChangeNotifier with WidgetsBindingObserver {
     await _api!.call('DELETE', '/notifications?through=$through');
     history = [...history]..removeWhere((f) => f.id <= through);
     notifyListeners();
+    unawaited(_updateUnread());
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_updateUnread());
     // The user may come back from the system's settings.
     if (!kIsWeb &&
         !_android &&

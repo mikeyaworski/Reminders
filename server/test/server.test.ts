@@ -214,6 +214,30 @@ test('streams missed and new notifications, until logging out', async () => {
   assert.equal((await call('GET', '/me', undefined, session)).status, 401);
 });
 
+test('remembers what is unread, for the owner only', async () => {
+  const list = async () => (await call('GET', '/notifications')).body as { id: number, state: string }[];
+  const states = async () => (await list()).slice(0, 3).map(n => n.state);
+  const [a, b] = (await list()).map(n => n.id);
+  const other = await login('other', 'battery staple');
+  for (const bad of [{}, { ids: [a] }, { ids: ['x'], unread: true }]) {
+    assert.equal((await call('PUT', '/notifications', bad)).status, 400);
+  }
+  assert.equal((await call('POST', '/notifications/seen', {})).status, 400);
+  assert.deepEqual(await states(), ['new', 'new', 'new']);
+  await call('PUT', '/notifications', { ids: [a], unread: true }, other);
+  await call('POST', '/notifications/seen', { through: a }, other);
+  assert.deepEqual(await states(), ['new', 'new', 'new']);
+  // Newer ones stay new.
+  await call('POST', '/notifications/seen', { through: b });
+  assert.deepEqual(await states(), ['new', 'read', 'read']);
+  // Opening the app doesn't change what was marked by hand.
+  await call('PUT', '/notifications', { ids: [b], unread: true });
+  await call('POST', '/notifications/seen', { through: a });
+  assert.deepEqual(await states(), ['read', 'unread', 'read']);
+  await call('PUT', '/notifications', { ids: [b], unread: false });
+  assert.deepEqual(await states(), ['read', 'read', 'read']);
+});
+
 test('deletes past reminders, for the owner only', async () => {
   const ids = async (auth = token) =>
     (await call('GET', '/notifications', undefined, auth)).body.map((n: any) => n.id) as number[];

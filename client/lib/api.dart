@@ -39,11 +39,20 @@ class Fired {
   final int id, time;
   final String message;
   final bool sensitive, silent;
+
+  /// Nobody opened the app since it went off.
+  bool isNew;
+
+  /// New, or marked as unread by hand.
+  bool unread;
+
   Fired.fromJson(Map<String, dynamic> j, this.message)
     : id = j['id'],
       time = j['time'],
       sensitive = j['sensitive'] ?? false,
-      silent = j['silent'] ?? false;
+      silent = j['silent'] ?? false,
+      isNew = j['state'] == 'new',
+      unread = j['state'] == 'new' || j['state'] == 'unread';
 }
 
 class ApiException implements Exception {

@@ -5,6 +5,21 @@ import FlutterMacOS
 import UserNotifications
 
 class MainFlutterWindow: NSWindow {
+  private var channel: FlutterMethodChannel?
+
+  /// Whether the user has the window in front of them.
+  private var isOpen: Bool { NSApp.isActive && isVisible && !Notifier.shared.isLocked }
+
+  /// Tells the app that the user may have opened the window.
+  func opened() {
+    if isOpen { channel?.invokeMethod("opened", arguments: nil) }
+  }
+
+  override func becomeKey() {
+    super.becomeKey()
+    opened()
+  }
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     contentViewController = flutterViewController
@@ -24,8 +39,9 @@ class MainFlutterWindow: NSWindow {
 
   private func setUpChannel(_ messenger: FlutterBinaryMessenger) {
     let center = UNUserNotificationCenter.current()
-    FlutterMethodChannel(name: "reminders/native", binaryMessenger: messenger)
-      .setMethodCallHandler { call, result in
+    let channel = FlutterMethodChannel(name: "reminders/native", binaryMessenger: messenger)
+    self.channel = channel
+    channel.setMethodCallHandler { [weak self] call, result in
         switch call.method {
         // Kept in the app's sandbox, which other apps can't read without asking.
         case "load": result(UserDefaults.standard.string(forKey: "store"))
@@ -50,6 +66,10 @@ class MainFlutterWindow: NSWindow {
             URL(
               string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension"
                 + "?id=\(Bundle.main.bundleIdentifier ?? "")")!)
+          result(nil)
+        case "isOpen": result(self?.isOpen ?? false)
+        case "showUnread":
+          (NSApp.delegate as? AppDelegate)?.showUnread(call.arguments as? Bool ?? false)
           result(nil)
         case "hideText":
           Notifier.shared.hidesText = call.arguments as? Bool ?? false

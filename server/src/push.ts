@@ -132,7 +132,7 @@ async function store(ownerId: number, data: string): Promise<number> {
   for (;;) {
     try {
       const { rows: [{ id }] } = await pool.query(
-        'INSERT INTO reminders_app.notifications (owner_id, data) VALUES ($1, $2) RETURNING id', [ownerId, data]);
+        'INSERT INTO reminders_app.notifications (owner_id, data, state) VALUES ($1, $2, \'new\') RETURNING id', [ownerId, data]);
       return id;
     } catch (err: any) {
       // The user was deleted, or the data is wrong: that won't change.
@@ -149,7 +149,7 @@ export async function sendNotification(
 ): Promise<void> {
   const content = { time: Math.floor(Date.now() / 1000), message, sensitive, silent };
   const id = await store(ownerId, seal(content));
-  const notification: Notification = { id, ...content };
+  const notification: Notification = { id, ...content, state: 'new' };
   emit(ownerId, 'fired', notification);
   const { rows: devices } = await pool.query<{ token: string, kind: string }>(
     `SELECT d.token, d.kind FROM reminders_app.devices d

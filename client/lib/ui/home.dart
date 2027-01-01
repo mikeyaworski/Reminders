@@ -163,9 +163,14 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
           ],
           bottom: TabBar(
             controller: _tabs,
-            tabs: const [
-              Tab(text: 'Upcoming'),
-              Tab(text: 'Past'),
+            tabs: [
+              const Tab(text: 'Upcoming'),
+              Tab(
+                child: Badge(
+                  isLabelVisible: app.history.any((f) => f.unread),
+                  child: const Text('Past'),
+                ),
+              ),
             ],
           ),
         ),
@@ -323,6 +328,8 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
                 ? 'Past reminder deleted'
                 : '${ids.length} past reminders deleted',
           ),
+          onMark: (ids, unread) =>
+              _try(() => app.markPast(ids, unread: unread)),
           onPurge: () =>
               _try(app.purgePast, done: 'All past reminders deleted'),
         );

@@ -21,12 +21,14 @@ class Tray {
 
   // A later one with the same |id| takes the place of the first.
   // Without the body while the screen is locked if |sensitive|. If |silent|, it
-  // only goes to the notification center, and the icon gets a dot.
+  // only goes to the notification center.
   bool Notify(int id, const std::wstring& title, const std::wstring& body,
               bool sensitive, bool silent);
 
-  // Takes the dot away if the window is open.
-  void Seen();
+  // Whether the icon has a dot.
+  void SetUnread(bool on);
+
+  bool locked() const { return locked_; }
 
   // Whether all notifications leave out the body while the screen is locked.
   void SetHideText(bool on) { hide_text_ = on; }
@@ -39,7 +41,6 @@ class Tray {
   void Add();
   bool Show(int id, const std::wstring& title, const std::wstring& body,
             bool sound, bool popup);
-  void SetUnread(bool on);
   void UpdateIcon();
   Action ShowMenu(int x, int y);
 

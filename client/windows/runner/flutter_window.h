@@ -47,6 +47,11 @@ class FlutterWindow : public Win32Window {
   PinnedIcons pinned_icons_;
   HICON big_icon_ = nullptr, small_icon_ = nullptr;
   bool hidden_;
+  // Whether the user has the window in front of them.
+  bool IsOpen();
+  // Tells the app that this may have become true.
+  void Opened();
+
   std::unique_ptr<Tray> tray_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
 };

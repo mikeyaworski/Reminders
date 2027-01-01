@@ -68,6 +68,14 @@ Future<void> notify(
   bool silent = false,
 }) async {}
 
+@JS('document.hasFocus')
+external bool _hasFocus();
+Future<bool> isOpen() async => _hasFocus();
+
+/// Flutter itself notices when the page is opened.
+void onOpened(void Function() opened) {}
+void showUnread(bool on) {}
+
 Future<void> setHideText(bool on) => _hideText(on).toDart;
 String describeError(Object e) => '$e';
 Future<void> openNotificationSettings() async {}

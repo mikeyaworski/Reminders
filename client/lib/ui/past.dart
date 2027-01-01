@@ -13,12 +13,14 @@ class PastList extends StatefulWidget {
   final List<Fired> items;
   final int total;
   final Future<void> Function(Set<int> ids) onDelete;
+  final Future<void> Function(Set<int> ids, bool unread) onMark;
   final Future<void> Function() onPurge;
   const PastList({
     super.key,
     required this.items,
     required this.total,
     required this.onDelete,
+    required this.onMark,
     required this.onPurge,
   });
   @override
@@ -105,6 +107,12 @@ class _PastListState extends State<PastList>
                     ),
                   ),
                   if (selected.isNotEmpty)
+                    _markButton(
+                      selected,
+                      // Like in mail apps: only all read ones become unread.
+                      items.every((f) => !selected.contains(f.id) || !f.unread),
+                    ),
+                  if (selected.isNotEmpty)
                     TextButton.icon(
                       style: red,
                       onPressed: () => _delete(selected),
@@ -134,6 +142,14 @@ class _PastListState extends State<PastList>
     );
   }
 
+  Widget _markButton(Set<int> ids, bool unread) => SmallButton(
+    tooltip: unread ? 'Mark as unread' : 'Mark as read',
+    icon: unread
+        ? Icons.mark_chat_unread_outlined
+        : Icons.mark_chat_read_outlined,
+    onPressed: () => widget.onMark(ids, unread),
+  );
+
   Widget _row(Fired f) => Container(
     key: ValueKey(f.id),
     margin: const EdgeInsets.only(bottom: 8),
@@ -157,16 +173,30 @@ class _PastListState extends State<PastList>
             children: [
               Padding(
                 padding: const EdgeInsets.only(top: 9),
-                child: MessageText(f.message),
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(
+                    fontWeight: f.unread ? FontWeight.w700 : null,
+                  ),
+                  child: MessageText(f.message),
+                ),
               ),
               Row(
                 children: [
+                  if (f.unread)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Badge(
+                        backgroundColor: Theme.of(context).colorScheme.error,
+                        smallSize: 8,
+                      ),
+                    ),
                   Expanded(
                     child: Text(
                       formatTime(context, fromEpoch(f.time)),
                       style: const TextStyle(color: Grays.faint),
                     ),
                   ),
+                  _markButton({f.id}, !f.unread),
                   SmallButton(
                     tooltip: 'Delete',
                     icon: Icons.delete_outline_rounded,

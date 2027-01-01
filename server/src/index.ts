@@ -143,9 +143,37 @@ api.delete('/reminders/:id', async (req, res) => {
 
 api.get('/notifications', async (_req, res) => {
   const { rows } = await pool.query(
-    `SELECT id, data FROM reminders_app.notifications
+    `SELECT id, data, state FROM reminders_app.notifications
      WHERE owner_id = $1 ORDER BY id DESC LIMIT 100`, [res.locals.session.user_id]);
   res.json(rows.map(readNotification));
+});
+
+// Someone opened the app, and so saw everything up to the given one.
+api.post('/notifications/seen', async (req, res) => {
+  const { through } = req.body ?? {};
+  if (!Number.isSafeInteger(through) || through < 0) {
+    res.status(400).json({ error: 'Say which ones were seen.' });
+    return;
+  }
+  const { rowCount } = await pool.query(
+    `UPDATE reminders_app.notifications SET state = 'read' WHERE owner_id = $1 AND id <= $2 AND state = 'new'`,
+    [res.locals.session.user_id, through]);
+  if (rowCount) emit(res.locals.session.user_id, 'changed');
+  res.json({});
+});
+
+// Marks some by hand.
+api.put('/notifications', async (req, res) => {
+  const { ids, unread } = req.body ?? {};
+  if (!Array.isArray(ids) || !ids.every(id => Number.isSafeInteger(id) && id >= 0) || typeof unread !== 'boolean') {
+    res.status(400).json({ error: 'Say which ones to mark.' });
+    return;
+  }
+  const { rowCount } = await pool.query(
+    'UPDATE reminders_app.notifications SET state = $3 WHERE owner_id = $1 AND id = ANY($2::bigint[])',
+    [res.locals.session.user_id, ids, unread ? 'unread' : 'read']);
+  if (rowCount) emit(res.locals.session.user_id, 'changed');
+  res.json({});
 });
 
 // Either ?ids=1,2,3, or ?through=3 for that one and everything before it. Newer

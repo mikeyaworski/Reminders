@@ -52,6 +52,8 @@ bool GetBool(const flutter::EncodableValue* args, const char* key) {
 
 // Ends the app; the tray uses WM_APP + 1.
 constexpr UINT kQuitMessage = WM_APP + 2;
+// The user may have opened the window.
+constexpr UINT kOpenedMessage = WM_APP + 3;
 
 constexpr wchar_t kLoginFile[] = L"login.dat", kKeyFile[] = L"key.dat";
 
@@ -190,6 +192,12 @@ void FlutterWindow::SetUpChannel() {
       } else {
         result->Error("notify", "Windows refused the notification.");
       }
+    } else if (method == "isOpen") {
+      result->Success(flutter::EncodableValue(IsOpen()));
+    } else if (method == "showUnread") {
+      const auto* on = std::get_if<bool>(call.arguments());
+      tray_->SetUnread(on && *on);
+      result->Success();
     } else if (method == "hideText") {
       const auto* on = std::get_if<bool>(call.arguments());
       tray_->SetHideText(on && *on);
@@ -268,11 +276,20 @@ UINT FlutterWindow::ShowMessage() {
   return message;
 }
 
+bool FlutterWindow::IsOpen() {
+  return !tray_->locked() && ::GetForegroundWindow() == GetHandle() &&
+         ::IsWindowVisible(GetHandle()) && !::IsIconic(GetHandle());
+}
+
+void FlutterWindow::Opened() {
+  if (channel_ && tray_ && IsOpen()) channel_->InvokeMethod("opened", nullptr);
+}
+
 void FlutterWindow::BringToFront() {
   hidden_ = false;
   ::ShowWindow(GetHandle(), ::IsIconic(GetHandle()) ? SW_RESTORE : SW_SHOW);
   ::SetForegroundWindow(GetHandle());
-  if (tray_) tray_->Seen();
+  Opened();
 }
 
 void FlutterWindow::OnDestroy() {
@@ -303,11 +320,18 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     if (auto action = tray_->Handle(message, wparam, lparam)) {
       if (*action == Tray::Action::kOpen) BringToFront();
       if (*action == Tray::Action::kQuit) ::DestroyWindow(hwnd);
+      if (message == WM_WTSSESSION_CHANGE) {
+        ::PostMessageW(hwnd, kOpenedMessage, 0, 0);
+      }
       return 0;
     }
   }
   if (message == kQuitMessage) {
     ::DestroyWindow(hwnd);
+    return 0;
+  }
+  if (message == kOpenedMessage) {
+    Opened();
     return 0;
   }
   if (message == ShowMessage()) {
@@ -324,12 +348,15 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       // The user may have pinned the app in the meantime.
       if (wparam) {
         pinned_icons_.Refresh();
-        if (tray_) tray_->Seen();
+        // Windows may only bring the window to the front after this.
+        ::PostMessageW(hwnd, kOpenedMessage, 0, 0);
       }
       break;
     case WM_SIZE:
       // Opened from the taskbar.
-      if (wparam != SIZE_MINIMIZED && tray_) tray_->Seen();
+      if (wparam != SIZE_MINIMIZED) {
+        ::PostMessageW(hwnd, kOpenedMessage, 0, 0);
+      }
       break;
     case WM_GETMINMAXINFO: {
       double scale = ::GetDpiForWindow(hwnd) / 96.0;

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'updater.dart';
 import 'version.dart';
@@ -57,7 +58,7 @@ Future<List<String?>> open(List<String> sealed) async =>
     (await _channel.invokeListMethod<String?>('open', sealed))!;
 
 /// If [sensitive], the body is left out while the screen is locked. If [silent],
-/// there is no sound and no pop-up, only the icon that something is there.
+/// there is no sound and no pop-up.
 Future<void> notify(
   int id,
   String title,
@@ -71,6 +72,23 @@ Future<void> notify(
   'sensitive': sensitive,
   'silent': silent,
 });
+
+/// Whether the user has the app in front of them. The desktop apps ask the
+/// system, as they also run without a window.
+Future<bool> isOpen() async => _android
+    ? WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed
+    : await _channel.invokeMethod<bool>('isOpen') ?? false;
+
+/// Calls back when the user opens the window or comes back to it.
+void onOpened(void Function() opened) =>
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'opened') opened();
+    });
+
+/// Shows a dot on the icon in the tray or menu bar.
+void showUnread(bool on) {
+  if (!_android) _channel.invokeMethod<void>('showUnread', on).ignore();
+}
 
 /// Whether all notifications leave out the text while the screen is locked.
 Future<void> setHideText(bool on) => _channel.invokeMethod('hideText', on);

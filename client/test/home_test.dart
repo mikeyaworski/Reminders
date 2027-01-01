@@ -38,6 +38,13 @@ Future<void> show(WidgetTester tester, AppModel app) => tester.pumpWidget(
   ),
 );
 
+class MarkingApp extends AppModel {
+  final marked = <String>[];
+  @override
+  Future<void> markPast(Set<int> ids, {required bool unread}) async =>
+      marked.add('${ids.toList()..sort()} $unread');
+}
+
 class SavingApp extends AppModel {
   final saved = <Map<String, dynamic>>[];
   @override
@@ -111,6 +118,32 @@ void main() {
     await tester.tap(find.byTooltip('Delete').first);
     await tester.pumpAndSettle();
     expect(find.text('Delete this past reminder?'), findsOne);
+  });
+
+  testWidgets('shows what is unread, and marks it', (tester) async {
+    final app = MarkingApp()
+      ..online = true
+      ..fetched = true
+      ..history = [
+        for (final (i, state) in ['new', 'unread', 'read'].indexed)
+          Fired.fromJson({
+            'id': 3 - i,
+            'time': 1700000000,
+            'state': state,
+          }, state),
+      ];
+    await show(tester, app);
+    expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, true);
+    await tester.tap(find.text('Past'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Mark as read'), findsNWidgets(2));
+    await tester.tap(find.byTooltip('Mark as unread'));
+    await tester.tap(find.byTooltip('Mark as read').first);
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Mark as read').first);
+    expect(app.marked, ['[1] true', '[3] false', '[1, 2, 3] false']);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('shows that it is loading, or why not', (tester) async {
