@@ -5,7 +5,14 @@ Any other Linux server with Docker works the same way.
 
 ## Install Docker
 
-On the Raspberry Pi, if it isn't there yet:
+On the Raspberry Pi, check whether it is there, with Compose:
+
+```bash
+docker compose version
+```
+
+If that fails, install it. If `docker` itself exists, it came from Debian without
+Compose; first run `sudo apt-get remove docker.io`, which keeps your containers.
 
 ```bash
 curl -fsSL https://get.docker.com -o get-docker.sh
@@ -56,6 +63,18 @@ delete its two lines. Save with `Ctrl+O`, `Enter`, and leave with `Ctrl+X`.
 
 **Save the `DATA_KEY` in your password manager.** Without it, the database is
 unreadable. Also delete the private key from Downloads.
+
+### About `DATA_KEY`
+
+It has to be exactly 32 random bytes as Base64: 44 characters ending in `=`. The
+server encrypts the database with AES-256, which needs a key of that size, and refuses
+anything else, such as a password. Never change it after the first start.
+
+The command above makes one. To make it in PowerShell instead, and copy it:
+
+```powershell
+$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b) | Set-Clipboard
+```
 
 ## Start it
 

@@ -45,7 +45,8 @@ You need both:
 
 | What you see | What to do |
 |---|---|
-| `Set DATA_KEY in .env` | Add it; see [Settings](3-raspberry-pi.md#settings). |
+| `Set DATA_KEY in .env` | It is missing, or not 32 bytes as Base64. See [About `DATA_KEY`](3-raspberry-pi.md#about-data_key). |
+| `unknown shorthand flag: 'd'` or `'compose' is not a docker command` | Docker has no Compose. See [Install Docker](3-raspberry-pi.md#install-docker). |
 | `DATA_KEY is not the one...` | Put the original key back. If it is gone, so are the reminders: run `DROP SCHEMA reminders_app CASCADE` and start over. |
 | `password authentication failed` | Percent-encode the password in `DATABASE_URL`, and put the whole value in single quotes. |
 | `self-signed certificate` | `DATABASE_CA` is missing, or from another project. |
