@@ -16,6 +16,14 @@ enum _End { never, date, count }
 /// Smaller than usual, so that all of it fits on a phone.
 const _text = TextStyle(fontSize: 14);
 
+/// Dropdowns are at least 24 high inside. With lines of that height and less around
+/// them, they are as high as the other fields, and so is a field next to one.
+const _besideDropdown = TextStyle(fontSize: 14, height: 24 / 14);
+const _besideDropdownPadding = EdgeInsets.symmetric(
+  horizontal: 12,
+  vertical: 12.5,
+);
+
 /// Creates a reminder, or changes [reminder].
 class EditDialog extends StatefulWidget {
   final AppModel app;
@@ -210,13 +218,18 @@ class _EditDialogState extends State<EditDialog> {
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 10,
+            spacing: 12,
             children: [
-              // As high as the first line of the text, to be level with it.
-              SizedBox(
-                width: 20,
-                height: MediaQuery.textScalerOf(context).scale(14) * 1.4,
-                child: Checkbox(value: value, onChanged: (_) => toggle()),
+              // Its top edge is level with the top of the title's capital letter,
+              // which is a third of the font size below the top of the line.
+              Padding(
+                padding: EdgeInsets.only(
+                  top: MediaQuery.textScalerOf(context).scale(14) * 0.33,
+                ),
+                child: SizedBox.square(
+                  dimension: Checkbox.width,
+                  child: Checkbox(value: value, onChanged: (_) => toggle()),
+                ),
               ),
               Expanded(
                 child: Column(
@@ -312,13 +325,14 @@ class _EditDialogState extends State<EditDialog> {
               children: [
                 Expanded(
                   child: TextField(
-                    style: _text,
+                    style: _besideDropdown,
                     controller: _every,
                     onChanged: (_) => setState(() {}),
                     onSubmitted: (_) => _save(),
                     autofillHints: null,
                     decoration: InputDecoration(
                       labelText: 'Every',
+                      contentPadding: _besideDropdownPadding,
                       hintText: '2 days, 1h 30m, week',
                       helperMaxLines: 2,
                       helperText: _every.text.trim().isEmpty
@@ -332,12 +346,16 @@ class _EditDialogState extends State<EditDialog> {
                 ),
                 Expanded(
                   child: DropdownButtonFormField<_End>(
-                    style: Theme.of(context).textTheme.bodyMedium,
+                    style: Theme.of(context).textTheme.bodyMedium!
+                        .merge(_besideDropdown),
                     mouseCursor: clickable,
                     dropdownMenuItemMouseCursor: clickable,
                     isExpanded: true,
                     initialValue: _end,
-                    decoration: const InputDecoration(labelText: 'Stop'),
+                    decoration: const InputDecoration(
+                      labelText: 'Stop',
+                      contentPadding: _besideDropdownPadding,
+                    ),
                     items: const [
                       DropdownMenuItem(value: _End.never, child: Text('Never')),
                       DropdownMenuItem(
